@@ -280,7 +280,7 @@ async def sync():
                             type=excluded.type,
                             thumbnail_name=excluded.thumbnail_name,
                             image_path=COALESCE(excluded.image_path, game_characters.image_path),
-                            is_image_valid=CASE WHEN excluded.image_path IS NOT NULL THEN 1 ELSE game_characters.is_image_valid END,
+                            is_image_valid=CASE WHEN excluded.image_path IS NOT NULL THEN TRUE ELSE game_characters.is_image_valid END,
                             alignment=excluded.alignment,
                             role=excluded.role,
                             factions=excluded.factions,
@@ -288,9 +288,9 @@ async def sync():
                             is_leader=excluded.is_leader
                     """,
                         (
-                            bid, final_name, unit_type, thumb, image_path, 1 if image_path else 0,
+                            bid, final_name, unit_type, thumb, image_path, bool(image_path),
                             alignment, role, factions_json,
-                            1 if is_gl else 0, 1 if is_leader else 0
+                            bool(is_gl), bool(is_leader)
                         ),
                     )
                     

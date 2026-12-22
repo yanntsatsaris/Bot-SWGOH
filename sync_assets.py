@@ -71,33 +71,10 @@ async def download_asset(session: aiohttp.ClientSession, asset_name: str) -> Non
             
     log.error(f"❌ Impossible de télécharger {asset_name}. URLs testées : {', '.join(urls_to_try)}")
 
-async def download_alignments(session: aiohttp.ClientSession) -> None:
-    filepath = Path("data/unit_alignments.json")
-    filepath.parent.mkdir(parents=True, exist_ok=True)
-    
-    url = "https://swgoh.gg/api/characters/"
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-    
-    try:
-        async with session.get(url, headers=headers) as resp:
-            if resp.status == 200:
-                data = await resp.json()
-                alignments = {char["base_id"]: char["alignment"] for char in data}
-                import json
-                filepath.write_text(json.dumps(alignments, indent=4), encoding="utf-8")
-                log.info("✅ Fichier data/unit_alignments.json généré avec succès.")
-            else:
-                log.error(f"❌ Erreur {resp.status} lors de la récupération des alignements.")
-    except Exception as e:
-        log.error(f"❌ Exception lors de la récupération des alignements: {e}")
-
 async def main():
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     
     async with aiohttp.ClientSession() as session:
-        # Téléchargement des alignements
-        await download_alignments(session)
-        
         # Téléchargement des assets
         tasks = [download_asset(session, asset) for asset in ASSETS_TO_FETCH]
         await asyncio.gather(*tasks)

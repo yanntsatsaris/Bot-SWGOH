@@ -129,7 +129,7 @@ def _get_alignment(base_id: str) -> str:
                 _ALIGNMENTS = json.load(f)
         except Exception as e:
             log.warning("Impossible de charger les alignements: %s", e)
-    return _ALIGNMENTS.get(base_id, "Light Side")
+    return _ALIGNMENTS.get(base_id, "Neutral")
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +250,7 @@ def _draw_portrait_cell(
     is_gl = base_id.upper() in gl_list if base_id else False
     
     # Détermination de la couleur (Light/Dark/Neutral)
-    alignment = _get_alignment(base_id) if base_id else "Light Side"
+    alignment = _get_alignment(base_id) if base_id else "Neutral"
     if alignment == "Dark Side":
         relic_color = "red"
     elif alignment == "Neutral":

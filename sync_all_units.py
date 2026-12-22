@@ -3,6 +3,21 @@ import json
 from pathlib import Path
 
 OUTPUT_FILE = Path("database/all_units.json")
+ALIGNMENTS_FILE = Path("data/unit_alignments.json")
+
+
+def _write_alignments_file(alignments: dict) -> None:
+    """Met à jour data/unit_alignments.json (lu par services/image_generator.py) depuis Comlink."""
+    if not alignments:
+        print("⚠️ Aucun alignement extrait, fichier des alignements inchangé.")
+        return
+    stored = {}
+    if ALIGNMENTS_FILE.exists():
+        stored = json.loads(ALIGNMENTS_FILE.read_text(encoding="utf-8"))
+    merged = {**stored, **alignments}
+    ALIGNMENTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    ALIGNMENTS_FILE.write_text(json.dumps(dict(sorted(merged.items())), indent=4), encoding="utf-8")
+    print(f" -> {ALIGNMENTS_FILE} mis à jour : {len(merged)} unités.")
 
 
 async def sync():
@@ -112,6 +127,8 @@ async def sync():
             raw_units = data.get("units", [])
             playable_units = []
             processed_ids = set()
+            # base_id -> alignement, écrit ensuite dans data/unit_alignments.json
+            unit_alignments = {}
 
             for u in raw_units:
                 obtainable = u.get("obtainable")
@@ -169,6 +186,9 @@ async def sync():
                         alignment = "Dark Side"
                     elif "alignment_neutral" in cat_ids:
                         alignment = "Neutral"
+
+                    if alignment:
+                        unit_alignments[bid] = alignment
 
                     role = None
                     if "role_attacker" in cat_ids:
@@ -293,6 +313,8 @@ async def sync():
                             zetas_found += 1
                             
                 await db.commit()
+
+            _write_alignments_file(unit_alignments)
             
             summary = {
                 "total_comlink": len(playable_units),

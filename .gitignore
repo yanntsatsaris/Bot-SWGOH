@@ -37,3 +37,5 @@ docs/
 
 graphify-out/
 .claude/
+# Sortie du script de test TB (données de guilde)
+tb_probe_output.json

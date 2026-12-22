@@ -40,12 +40,22 @@ async def main() -> None:
         print(f"\nSegment {segment} : {len(data)} tables. Tables liées au territoire : {tables}")
         for table in tables:
             for row in data[table] or []:
+                if table == "territoryBattleDefinition":
+                    # Champs simples uniquement : on évite les gros tableaux de zones
+                    simple = {k: v for k, v in row.items() if not isinstance(v, (list, dict))}
+                    print(f"  [{table}] clés : {list(row.keys())}")
+                    print(f"  [{table}] champs simples : {json.dumps(simple, ensure_ascii=False)}")
+                    continue
                 blob = json.dumps(row, ensure_ascii=False)
                 if any(k in blob.lower() for k in keys):
                     print(f"  [{table}] {blob[:600]}")
 
     print("\n--- Localisation FR ---")
-    loc = await get_localization()
+    try:
+        loc = await get_localization()
+    except Exception as e:
+        print(f"Localisation indisponible : {str(e)[:150]}")
+        return
     shown = 0
     for line in loc.splitlines():
         low = line.lower()

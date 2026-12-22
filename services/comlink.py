@@ -76,24 +76,31 @@ def _decode_bundle(bundle: str) -> str:
     return bundle
 
 async def get_localization() -> str:
-    payload_meta = {
-        "clientSpecs": {
-            "locale": "FRE_FR",
-            "platform": "Android"
-        }
-    }
-    meta = await _post_raw("metadata", payload_meta)
+    # Les versions récentes de Comlink rejettent le champ clientSpecs.locale (HTTP 400).
+    # On interroge donc /metadata sans clientSpecs, comme get_game_data().
+    meta = await _post_raw("metadata", {})
     loc_id = meta.get("latestLocalizationBundleVersion") or meta.get("latestLocalizationRevision")
-    if loc_id:
-        try:
-            log.info("Tentative de récupération via la version de bundle FR : %s", loc_id)
-            data = await _post_raw("localization", {"id": loc_id, "unzip": True})
-            bundle = data.get("localizationBundle", "")
-            if bundle:
-                log.info("✓ Localisation Française récupérée avec succès.")
-                return _decode_bundle(bundle)
-        except Exception as e:
-            log.warning("Échec de récupération de la version FR %s : %s", loc_id, e)
+    if not loc_id:
+        loc_keys = [k for k in meta.keys() if "locali" in k.lower()]
+        log.warning("Identifiant de localisation introuvable dans /metadata. Clés candidates : %s", loc_keys)
+        return ""
+
+    try:
+        log.info("Tentative de récupération du bundle de localisation : %s", loc_id)
+        data = await _post_raw("localization", {"id": loc_id, "unzip": True})
+        bundle = data.get("localizationBundle", "")
+        if isinstance(bundle, dict):
+            # Bundle déjà dézippé : un fichier par langue. On privilégie le français.
+            fr_key = next((k for k in bundle if "FRE_FR" in k), None)
+            if fr_key is None:
+                log.warning("Pas de fichier FRE_FR dans le bundle. Fichiers disponibles : %s", list(bundle.keys()))
+                return ""
+            bundle = bundle[fr_key]
+        if bundle:
+            log.info("✓ Localisation récupérée avec succès.")
+            return _decode_bundle(bundle)
+    except Exception as e:
+        log.warning("Échec de récupération du bundle %s : %s", loc_id, e)
 
     log.warning("Aucun bundle de localisation valide trouvé.")
     return ""

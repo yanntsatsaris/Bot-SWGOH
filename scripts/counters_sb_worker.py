@@ -85,15 +85,21 @@ def scrape(targets, format_type="5v5", season_id="current"):
                     sb.sleep(3)
                     
                 from bs4 import BeautifulSoup
-                soup = BeautifulSoup(sb.get_page_source(), "html.parser")
-                discovered, default_is_target = extract_seasons_from_dropdown(soup, format_type)
-                if discovered:
-                    detected_seasons = discovered
-                    print(f"[WORKER] Saisons {format_type} détectées dynamiquement : {detected_seasons}", flush=True)
-                else:
-                    # Fallback sécurisé (saisons récentes)
-                    detected_seasons = ["CHAMPIONSHIPS_GRAND_ARENA_GA2_EVENT_SEASON_80", "CHAMPIONSHIPS_GRAND_ARENA_GA2_EVENT_SEASON_78"] if format_type == "5v5" else ["CHAMPIONSHIPS_GRAND_ARENA_GA2_EVENT_SEASON_81", "CHAMPIONSHIPS_GRAND_ARENA_GA2_EVENT_SEASON_79"]
-                    print(f"[WORKER] Fallback saisons {format_type} : {detected_seasons}", flush=True)
+                # Attente active : le menu des saisons peut arriver en retard
+                for _ in range(20):
+                    soup = BeautifulSoup(sb.get_page_source(), "html.parser")
+                    discovered, _default_is_target = extract_seasons_from_dropdown(soup, format_type)
+                    if discovered:
+                        break
+                    sb.sleep(0.5)
+
+                if not discovered:
+                    # Pas de saisons écrites en dur : mieux vaut échouer que scraper de vieilles données
+                    title = soup.title.get_text(strip=True) if soup.title else None
+                    raise Exception(f"Aucune saison {format_type} détectée sur {init_url} (titre de la page : {title!r}).")
+
+                detected_seasons = discovered
+                print(f"[WORKER] Saisons {format_type} détectées dynamiquement : {detected_seasons}", flush=True)
 
             for target in targets:
                 def_leader_slug = target.get("def_leader_slug")
@@ -249,16 +255,7 @@ def scrape(targets, format_type="5v5", season_id="current"):
                     dprint(f"[WORKER] Seulement {len(counters_data)} contres trouvés pour {def_leader_slug}. Lancement de la passe étendue (saisons historiques {format_type})...")
                     
                     # Utiliser les saisons passées trouvées dynamiquement dans le dropdown
-                    if len(detected_seasons) > 1:
-                        past_season_ids = detected_seasons[1:4]
-                    else:
-                        # Fallback statique si la détection dynamique n'a rien donné
-                        _HIST_5V5 = ["80", "78", "76"]
-                        _HIST_3V3 = ["81", "79", "77"]
-                        past_season_nums = _HIST_3V3 if format_type == "3v3" else _HIST_5V5
-                        past_season_ids = [
-                            f"CHAMPIONSHIPS_GRAND_ARENA_GA2_EVENT_SEASON_{n}" for n in past_season_nums
-                        ]
+                    past_season_ids = detected_seasons[1:4]
                     
                     base_counter_url = f"https://swgoh.gg/gac/counters/{def_leader_slug}/?cutoff=0"
                     alt_urls = []

@@ -4,6 +4,17 @@ from pathlib import Path
 
 OUTPUT_FILE = Path("database/all_units.json")
 ALIGNMENTS_FILE = Path("data/unit_alignments.json")
+GL_FILE = Path("data/galactic_legends.json")
+
+
+def _write_galactic_legends_file(base_ids: set) -> None:
+    """Écrit data/galactic_legends.json (lu par services/image_generator.py) depuis Comlink."""
+    if not base_ids:
+        print("⚠️ Aucune Légende Galactique extraite, fichier GL inchangé.")
+        return
+    GL_FILE.parent.mkdir(parents=True, exist_ok=True)
+    GL_FILE.write_text(json.dumps(sorted(base_ids), indent=4), encoding="utf-8")
+    print(f" -> {GL_FILE} mis à jour : {len(base_ids)} GL ({', '.join(sorted(base_ids))}).")
 
 
 def _write_alignments_file(alignments: dict) -> None:
@@ -129,6 +140,7 @@ async def sync():
             processed_ids = set()
             # base_id -> alignement, écrit ensuite dans data/unit_alignments.json
             unit_alignments = {}
+            galactic_legends = set()
 
             for u in raw_units:
                 obtainable = u.get("obtainable")
@@ -201,6 +213,8 @@ async def sync():
                         role = "Healer"
 
                     is_gl = "galactic_legend" in cat_ids
+                    if is_gl:
+                        galactic_legends.add(bid)
                     skills_list = unit.get("skillReference", unit.get("skillReferenceList", []))
                     is_leader = "role_leader" in cat_ids or any("leader" in str(s).lower() for s in skills_list)
 
@@ -315,6 +329,7 @@ async def sync():
                 await db.commit()
 
             _write_alignments_file(unit_alignments)
+            _write_galactic_legends_file(galactic_legends)
             
             summary = {
                 "total_comlink": len(playable_units),

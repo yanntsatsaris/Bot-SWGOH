@@ -75,6 +75,25 @@ class GacMetaSquadsScraper:
             logger.error(f"Erreur lors du scraping meta squads: {e}")
             return False
 
+    @staticmethod
+    def _parse_number(cell) -> float | None:
+        """
+        Lit la valeur d'une case. swgoh.gg préfixe le nom de la colonne
+        sur sa propre ligne (ex: "Seen\n94.8K"), seule la dernière ligne compte.
+        Retourne None si la valeur est illisible.
+        """
+        lines = cell.get_text().split()
+        if not lines:
+            return None
+        text = lines[-1].replace(',', '').replace('%', '')
+        factor = {'K': 1000, 'M': 1_000_000}.get(text[-1:].upper(), 1)
+        if factor != 1:
+            text = text[:-1]
+        try:
+            return float(text) * factor
+        except ValueError:
+            return None
+
     def _parse_html(self, html: str) -> list[dict]:
         """
         Parse le tableau HTML pour extraire Units, Seen, Hold %, Banners et Season ID.
@@ -112,33 +131,15 @@ class GacMetaSquadsScraper:
                     if not units:
                         continue
 
-                    # 2. Seen
-                    seen_str = cols[1].text.strip().replace(',', '')
-                    # Gestion des "K" et "M" (ex: 83.7K)
-                    seen = 0
-                    if 'K' in seen_str:
-                        seen = int(float(seen_str.replace('K', '')) * 1000)
-                    elif 'M' in seen_str:
-                        seen = int(float(seen_str.replace('M', '')) * 1000000)
-                    else:
-                        try:
-                            seen = int(seen_str)
-                        except ValueError:
-                            pass
+                    # 2. Seen, 3. Hold % / Win %, 4. Banners
+                    seen = self._parse_number(cols[1])
+                    hold_percent = self._parse_number(cols[2])
+                    avg_banners = self._parse_number(cols[3])
 
-                    # 3. Hold % / Win %
-                    hold_str = cols[2].text.strip().replace('%', '')
-                    try:
-                        hold_percent = float(hold_str)
-                    except ValueError:
-                        hold_percent = 0.0
-
-                    # 4. Banners
-                    banners_str = cols[3].text.strip()
-                    try:
-                        avg_banners = float(banners_str)
-                    except ValueError:
-                        avg_banners = 0.0
+                    # Ligne illisible : ne jamais enregistrer de faux zéros
+                    if seen is None or hold_percent is None or avg_banners is None:
+                        continue
+                    seen = int(seen)
 
                     squads.append({
                         "units": units,

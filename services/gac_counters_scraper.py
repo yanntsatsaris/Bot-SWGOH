@@ -189,7 +189,7 @@ class GacCountersScraper:
                     log.error(f"Erreur traitement résultat batch {real_leader_id}: {e}")
             
             if progress_callback:
-                pct = int(((i + 1) / total) * 10) + 90
+                pct = int(((i + 1) / total) * 9) + 90
                 bars = int((pct / 100) * 10)
                 bar_str = "■" * bars + "□" * (10 - bars)
                 try:

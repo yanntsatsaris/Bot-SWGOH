@@ -98,7 +98,7 @@ class GACHistoryScraper:
                 if interaction:
                     try:
                         if not str(ally_code).startswith("batch_"):
-                            await interaction.edit_original_response(content=f"⏳ **[■■■□□□□□□□] 30%** : Démarrage de l'extraction pour l'ally code **{ally_code}**...")
+                            await interaction.edit_original_response(content=f"⏳ **[■■□□□□□□□□] 20%** : Démarrage de l'extraction pour l'ally code **{ally_code}**...")
                     except Exception as e:
                         logger.error(f"Erreur update Discord (début scraping): {e}")             
                 # Exécute la fonction bloquante SeleniumBase dans un processus séparé isolé !
@@ -159,7 +159,7 @@ class GACHistoryScraper:
                                                     current = int(progress_match.group(1))
                                                     total = int(progress_match.group(2))
                                                     if total > 1 and (current == 1 or current == total or current % 5 == 0):
-                                                        pct = int((current / total) * 60) + 10
+                                                        pct = int((current / total) * 45) + 30
                                                         bars = int((pct / 100) * 10)
                                                         bar_str = "■" * bars + "□" * (10 - bars)
                                                         
@@ -167,7 +167,7 @@ class GACHistoryScraper:
                                                         saved_int = self.interactions.get(clean_code, {})
                                                         for inter in saved_int.get("interactions", []):
                                                             try:
-                                                                asyncio.create_task(inter.edit_original_response(content=f"⏳ **[{bar_str}] {pct}%** : Extraction continue en cours ({current}/{total})..."))
+                                                                await inter.edit_original_response(content=f"⏳ **[{bar_str}] {pct}%** : Extraction continue en cours ({current}/{total})...")
                                                             except: pass
                                                 elif "Cloudflare détecté" in msg or "Pas de Cloudflare" in msg:
                                                     pass # On ignore pour ne pas spammer pendant le batch
@@ -191,7 +191,12 @@ class GACHistoryScraper:
                             
                             if interaction:
                                 try:
-                                    await interaction.edit_original_response(content=f"⏳ **[■■■■■■■□□□] 70%** : Données brutes récupérées, préparation du traitement...")
+                                    # Le lot de rounds termine plus haut sur l'échelle que la page d'accueil GAC
+                                    if ally_code.startswith("batch_"):
+                                        etape = "**[■■■■■■■□□□] 75%** : Données brutes récupérées, préparation du traitement..."
+                                    else:
+                                        etape = "**[■■□□□□□□□□] 25%** : Page GAC récupérée, analyse en cours..."
+                                    await interaction.edit_original_response(content=f"⏳ {etape}")
                                 except:
                                     pass
                             
@@ -239,14 +244,14 @@ class GACHistoryScraper:
                                             
                                             if interaction:
                                                 try:
-                                                    await interaction.edit_original_response(content=f"⏳ **[■■■■■■□□□□] 60%** : {len(links_to_scrape)} nouveaux rounds trouvés ! Extraction continue en cours...")
+                                                    await interaction.edit_original_response(content=f"⏳ **[■■■□□□□□□□] 30%** : {len(links_to_scrape)} nouveaux rounds trouvés ! Extraction continue en cours...")
                                                 except:
                                                     pass
                                         else:
                                             logger.info(f"✅ Aucun nouveau round à scraper pour {clean_code} (tous déjà en BDD).")
                                             if interaction:
                                                 try:
-                                                    await interaction.edit_original_response(content=f"⏳ **[■■■■■■■■■□] 90%** : Historique déjà à jour !")
+                                                    await interaction.edit_original_response(content=f"⏳ **[■■■■■■■■□□] 80%** : Historique déjà à jour !")
                                                 except:
                                                     pass
                                         continue
@@ -259,7 +264,7 @@ class GACHistoryScraper:
                                 
                                 if interaction and total_matchs > 0:
                                     try:
-                                        await interaction.edit_original_response(content=f"⏳ **[■■■■■■■■■□] 90%** : {total_matchs} combats extraits avec succès ! Préparation de l'analyse...")
+                                        await interaction.edit_original_response(content=f"⏳ **[■■■■■■■■□□] 80%** : {total_matchs} combats extraits avec succès ! Préparation de l'analyse...")
                                     except:
                                         pass
                             else:

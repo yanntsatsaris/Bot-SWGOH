@@ -1276,7 +1276,7 @@ async def get_scout_data(enemy_ally_code: str, fmt: str, my_ally_code: str | Non
                         f_scraper = GacShipCountersScraper()
                         log.info(f"[Scout] 🚀 Scraping et attente flotte : {f_cap} (départ: [{f_d_str}], renforts: [{f_r_str}])...")
                         if progress_callback:
-                            await progress_callback(f"⏳ **[■■■■■■■■□□] 80%** : Extraction swgoh.gg des contres pour {f_cap}...")
+                            await progress_callback(f"⏳ **[■■■■■■■■□□] 82%** : Extraction swgoh.gg des contres pour {f_cap}...")
                         await f_scraper.refresh_ship_counters(f_cap, d_members=f_d_str, d_reinforcements=f_r_str)
 
             # 2. Personnages
@@ -1327,7 +1327,7 @@ async def get_scout_data(enemy_ally_code: str, fmt: str, my_ally_code: str | Non
                     total_sec = len(leaders_needing_scrape) * 30
                     mins, secs = divmod(total_sec, 60)
                     time_str = f"{mins} min {secs}s" if mins > 0 else f"{secs}s"
-                    await progress_callback(f"⏳ **[■■■■■■■□□□] 70%** : Extraction swgoh.gg pour {len(leaders_needing_scrape)} leaders absents/expirés (≈ {time_str})...")
+                    await progress_callback(f"⏳ **[■■■■■■■■□□] 85%** : Extraction swgoh.gg pour {len(leaders_needing_scrape)} leaders absents/expirés (≈ {time_str})...")
 
                 await scraper.ensure_counters_available(leaders_to_scrape, fmt, progress_callback=progress_callback)
 

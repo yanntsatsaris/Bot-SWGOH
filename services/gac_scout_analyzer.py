@@ -1,7 +1,6 @@
 import json
 import logging
 from database.db import get_db
-from services.gac_meta import GAC_FLEETS
 
 logger = logging.getLogger("gac_scout_analyzer")
 
@@ -142,7 +141,7 @@ class GacScoutAnalyzer:
                 percent = round((freq / total_rounds) * 100, 1)
                 zone_val = str(r_row.get("zone", "unknown")).lower()
                 
-                is_fleet = leader_id in GAC_FLEETS or "CAPITAL" in leader_id
+                is_fleet = "CAPITAL" in leader_id
                 
                 if format_type == "3v3" and not is_fleet and len(members) > 3:
                     continue

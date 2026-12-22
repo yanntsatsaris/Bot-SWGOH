@@ -1556,15 +1556,19 @@ async def save_ship_counters(season_id: str, def_capital: str, counters_data: li
     return saved
 
 
-async def get_scraped_fleet_usage(atk_capital: str) -> tuple[list[str], list[str]]:
+async def get_scraped_fleet_usage(capital: str, side: str = "attack") -> tuple[list[str], list[str]]:
     """
     Vaisseaux les plus joués avec ce vaisseau amiral dans les flottes scrapées.
+    side = "attack" (amiral attaquant) ou "defense" (amiral en défense).
     Retourne (classement pour les 3 titulaires, classement pour les renforts).
     """
+    capital_col, members_col = (
+        ("def_capital", "def_members_ids") if side == "defense" else ("atk_capital", "atk_members_ids")
+    )
     async with get_db() as db:
         cursor = await db.execute(
-            "SELECT atk_members_ids, seen FROM ship_counters WHERE UPPER(atk_capital) = UPPER(?)",
-            (atk_capital,),
+            f"SELECT {members_col} as members, seen FROM ship_counters WHERE UPPER({capital_col}) = UPPER(?)",
+            (capital,),
         )
         rows = await cursor.fetchall()
 
@@ -1572,7 +1576,7 @@ async def get_scraped_fleet_usage(atk_capital: str) -> tuple[list[str], list[str
     overall: dict[str, int] = {}
     for row in rows:
         try:
-            members = json.loads(row["atk_members_ids"] or "[]")
+            members = json.loads(row["members"] or "[]")
         except ValueError:
             continue
         weight = row["seen"] or 1

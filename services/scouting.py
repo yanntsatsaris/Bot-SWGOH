@@ -9,7 +9,6 @@ import sys
 from database.db import get_db
 from services.comlink import get_player
 from utils.gac_config import get_gac_quotas
-from services.gac_meta import GAC_FLEETS, GAC_TEAMS
 
 log = logging.getLogger(__name__)
 
@@ -82,55 +81,6 @@ def _get_fleet_max_reinforcements(capital_rarity: int) -> int:
     else:  # 7★
         return 4
 
-CAPITAL_ALLOWED_SHIPS = {
-    "CAPITALNEGOTIATOR": {
-        "JEDISTARFIGHTERANAKIN", "UMBARANSTARFIGHTER", "YWINGCLONEWARS", "BTLBYWING",
-        "MARAUDER", "BLADEOFDORIN", "JEDISTARFIGHTERAHSOKATANO", "JEDISTARFIGHTERAHSOKA",
-        "ARC170REX", "ARC170CLONESERGEANT", "JEDISTARFIGHTERCONSULAR", "EBONHAWK", "HOUNDSTOOTH"
-    },
-    "CAPITALJEDICRUISER": {
-        "JEDISTARFIGHTERANAKIN", "UMBARANSTARFIGHTER", "YWINGCLONEWARS", "BTLBYWING",
-        "MARAUDER", "BLADEOFDORIN", "JEDISTARFIGHTERAHSOKATANO", "JEDISTARFIGHTERAHSOKA",
-        "ARC170REX", "ARC170CLONESERGEANT", "JEDISTARFIGHTERCONSULAR", "EBONHAWK", "HOUNDSTOOTH"
-    },
-    "CAPITALPROFUNDITY": {
-        "MILLENNIUMFALCON", "OUTRIDER", "YWINGREBEL", "GHOST", "PHANTOM2", "CASSIANSUWING",
-        "BISTANSUWING", "BWINGREBEL", "XWINGRED2", "XWINGRED3", "UWINGHERO", "UWING", "EBONHAWK", "HOUNDSTOOTH"
-    },
-    "CAPITALMONCALAMARICRUISER": {
-        "MILLENNIUMFALCON", "OUTRIDER", "YWINGREBEL", "GHOST", "PHANTOM2", "CASSIANSUWING",
-        "BISTANSUWING", "BWINGREBEL", "XWINGRED2", "XWINGRED3", "UWINGHERO", "UWING", "EBONHAWK", "HOUNDSTOOTH"
-    },
-    "CAPITALRADDUS": {
-        "REYSMILLENNIUMFALCON", "RESISTANCEYWING", "POEDAMERONXWING", "XWINGRESISTANCE",
-        "COMEUPPANCE", "MEONECROW", "EBONHAWK", "HOUNDSTOOTH"
-    },
-    "CAPITALEXECUTOR": {
-        "PUNISHINGONE", "RAZORCREST", "HOUNDSTOOTH", "XANADUBLOOD", "SLAVE1", "IG2000",
-        "EBONHAWK", "TIEBOMBER", "TIEFIGHTER", "TIEADVANCED"
-    },
-    "CAPITALLEVIATHAN": {
-        "FURYCLASSINTERCEPTOR", "SITHBOMBER", "SITHFIGHTER", "MKVIINTERCEPTOR", "TIEDAGGER",
-        "SITHINFILTRATOR", "SITHASSASSIN", "EBONHAWK"
-    },
-    "CAPITALMALEVOLENCE": {
-        "VULTUREDROID", "HYENABOMBER", "GEONOSIANSTARFIGHTERSUNFAC", "GEONOSIANSTARFIGHTERSPY",
-        "GEONOSIANSTARFIGHTER", "GEONOSIANSTARFIGHTERSOLDIER", "IG2000", "EBONHAWK", "HOUNDSTOOTH"
-    },
-    "CAPITALCHIMAERA": {
-        "TIEDEFENDER", "TIEINTERCEPTOR", "TIEADVANCED", "TIEBOMBER", "TIEFIGHTER",
-        "GAUNTLETSTARFIGHTER", "EMPERORSSHUTTLE", "TIEINQUISITOR", "SCYTHE", "EBONHAWK", "HOUNDSTOOTH"
-    },
-    "CAPITALSTARDESTROYER": {
-        "TIEDEFENDER", "TIEINTERCEPTOR", "TIEADVANCED", "TIEBOMBER", "TIEFIGHTER",
-        "GAUNTLETSTARFIGHTER", "EMPERORSSHUTTLE", "TIEINQUISITOR", "SCYTHE", "EBONHAWK", "HOUNDSTOOTH"
-    },
-    "CAPITALFINALIZER": {
-        "TIESILENCER", "FIRSTORDER_ECHELON", "FIRSTORDERECHELON", "TIEECHELON",
-        "KYLORENSCOMMANDSHUTTLE", "FIRSTORDERSPECIALFORCESTIEFIGHTER", "FIRSTORDERTIEFIGHTER",
-        "HOUNDSTOOTH", "EBONHAWK"
-    },
-}
 
 SHIP_ALIASES = {
     "BTLBYWING": "YWINGCLONEWARS",
@@ -146,55 +96,6 @@ SHIP_ALIASES = {
     "COMEUPPANCE": "MEONECROW",
 }
 
-FLEET_SYNERGY_PRIORITY = {
-    "CAPITALLEVIATHAN": [
-        "FURYCLASSINTERCEPTOR", "SITHBOMBER", "SITHFIGHTER", "MKVIINTERCEPTOR", "TIEDAGGER",
-        "SITHINFILTRATOR", "SITHASSASSIN", "EBONHAWK"
-    ],
-    "CAPITALEXECUTOR": [
-        "RAZORCREST", "HOUNDSTOOTH", "PUNISHINGONE", "XANADUBLOOD", "SLAVE1", "IG2000",
-        "TIEADVANCED", "TIEBOMBER", "TIEFIGHTER", "EBONHAWK"
-    ],
-    "CAPITALPROFUNDITY": [
-        "MILLENNIUMFALCON", "OUTRIDER", "YWINGREBEL", "CASSIANSUWING", "BISTANSUWING",
-        "BWINGREBEL", "GHOST", "PHANTOM2", "XWINGRED3", "XWINGRED2", "UWINGHERO", "UWING", "EBONHAWK"
-    ],
-    "CAPITALMONCALAMARICRUISER": [
-        "MILLENNIUMFALCON", "OUTRIDER", "YWINGREBEL", "CASSIANSUWING", "BISTANSUWING",
-        "BWINGREBEL", "GHOST", "PHANTOM2", "XWINGRED3", "XWINGRED2", "UWINGHERO", "UWING", "EBONHAWK", "HOUNDSTOOTH"
-    ],
-    "CAPITALNEGOTIATOR": [
-        "JEDISTARFIGHTERANAKIN", "MARAUDER", "UMBARANSTARFIGHTER", "YWINGCLONEWARS", "BTLBYWING",
-        "BLADEOFDORIN", "JEDISTARFIGHTERAHSOKATANO", "ARC170REX", "ARC170CLONESERGEANT",
-        "JEDISTARFIGHTERCONSULAR", "EBONHAWK", "HOUNDSTOOTH"
-    ],
-    "CAPITALJEDICRUISER": [
-        "JEDISTARFIGHTERANAKIN", "MARAUDER", "UMBARANSTARFIGHTER", "YWINGCLONEWARS", "BTLBYWING",
-        "BLADEOFDORIN", "JEDISTARFIGHTERAHSOKATANO", "ARC170REX", "ARC170CLONESERGEANT",
-        "JEDISTARFIGHTERCONSULAR", "EBONHAWK", "HOUNDSTOOTH"
-    ],
-    "CAPITALMALEVOLENCE": [
-        "HYENABOMBER", "VULTUREDROID", "GEONOSIANSTARFIGHTERSUNFAC", "GEONOSIANSTARFIGHTERSPY",
-        "GEONOSIANSTARFIGHTER", "GEONOSIANSTARFIGHTERSOLDIER", "IG2000", "EBONHAWK", "HOUNDSTOOTH"
-    ],
-    "CAPITALCHIMAERA": [
-        "TIEDEFENDER", "TIEINTERCEPTOR", "TIEADVANCED", "TIEBOMBER", "TIEFIGHTER",
-        "GAUNTLETSTARFIGHTER", "EMPERORSSHUTTLE", "TIEINQUISITOR", "SCYTHE", "EBONHAWK", "HOUNDSTOOTH"
-    ],
-    "CAPITALSTARDESTROYER": [
-        "TIEDEFENDER", "TIEINTERCEPTOR", "TIEADVANCED", "TIEBOMBER", "TIEFIGHTER",
-        "GAUNTLETSTARFIGHTER", "EMPERORSSHUTTLE", "TIEINQUISITOR", "SCYTHE", "EBONHAWK", "HOUNDSTOOTH"
-    ],
-    "CAPITALFINALIZER": [
-        "TIESILENCER", "FIRSTORDER_ECHELON", "FIRSTORDERECHELON", "TIEECHELON",
-        "KYLORENSCOMMANDSHUTTLE", "FIRSTORDERSPECIALFORCESTIEFIGHTER", "FIRSTORDERTIEFIGHTER",
-        "HOUNDSTOOTH", "EBONHAWK"
-    ],
-    "CAPITALRADDUS": [
-        "REYSMILLENNIUMFALCON", "RESISTANCEYWING", "POEDAMERONXWING", "XWINGRESISTANCE",
-        "COMEUPPANCE", "MEONECROW", "EBONHAWK", "HOUNDSTOOTH"
-    ],
-}
 
 def _complete_fleet_lineup(
     cap_id: str,
@@ -205,12 +106,9 @@ def _complete_fleet_lineup(
     scraped_priority: list[str] | None = None,
 ) -> list[str]:
     """
-    Construit une composition de flotte complète (front + renforts jusqu'à max_members) :
-    1. Conserve les membres de départ valides (possédés, non utilisés, synergiques).
-    2. Complète avec les meilleurs vaisseaux synergiques disponibles dans le roster.
-
-    Avec scraped_priority (plan d'attaque), seules les données scrapées comptent : aucun filtre
-    écrit à la main, et les renforts suivent leur fréquence d'utilisation.
+    Construit une composition de flotte (front + renforts jusqu'à max_members) :
+    1. Conserve les membres de départ possédés et non utilisés.
+    2. Complète avec les vaisseaux les plus joués dans les données scrapées (scraped_priority).
     """
     cap_upper = (cap_id or "").upper()
     roster_upper = {k.upper(): v for k, v in (roster_index or {}).items()}
@@ -228,67 +126,27 @@ def _complete_fleet_lineup(
         return None
 
     result = []
-    seen = set()
-
-    allowed = set() if scraped_priority is not None else CAPITAL_ALLOWED_SHIPS.get(cap_upper, set())
-
-    # 1. Ajouter les membres de base valides
-    for m in (base_members or []):
-        resolved = _resolve_owned(m)
-        if resolved and resolved not in seen:
-            if not allowed or resolved in allowed or (SHIP_ALIASES.get(resolved) in allowed):
-                result.append(resolved)
-                seen.add(resolved)
-                if len(result) >= max_members:
-                    return result
-
-    # 2. Compléter jusqu'à max_members avec les vaisseaux prioritaires synergiques
-    if scraped_priority is not None:
-        priority_list = scraped_priority
-    else:
-        priority_list = FLEET_SYNERGY_PRIORITY.get(cap_upper, list(allowed))
-
-    def _ship_power(bid: str):
-        ud = roster_upper.get(bid, {})
-        return (
-            ud.get("rarity", 0),
-            ud.get("relic_tier", 0),
-            ud.get("gear_tier", 0),
-            ud.get("level", 0)
-        )
-
-    candidates = []
-    for s in priority_list:
-        resolved = _resolve_owned(s)
-        if resolved and resolved not in seen:
-            if not allowed or resolved in allowed or (SHIP_ALIASES.get(resolved) in allowed):
-                candidates.append(resolved)
-
-    # Trier les renforts par puissance dans le roster (l'ordre scrapé est déjà un classement)
-    if scraped_priority is None:
-        candidates.sort(key=_ship_power, reverse=True)
-
-    for c in candidates:
-        if c not in seen:
-            result.append(c)
-            seen.add(c)
-            if len(result) >= max_members:
-                break
+    for ship in list(base_members or []) + list(scraped_priority or []):
+        if len(result) >= max_members:
+            break
+        resolved = _resolve_owned(ship)
+        if resolved and resolved not in result:
+            result.append(resolved)
 
     return result
 
 
-# Tous les IDs de vaisseaux capitaux connus (pour détection directe dans le roster)
-ALL_CAPITAL_SHIP_IDS = {
-    "CAPITALLEVIATHAN", "CAPITALEXECUTOR", "CAPITALPROFUNDITY", "CAPITALMONCALAMARICRUISER",
-    "CAPITALNEGOTIATOR", "CAPITALJEDICRUISER", "CAPITALMALEVOLENCE", "CAPITALCHIMAERA",
-    "CAPITALSTARDESTROYER", "CAPITALFINALIZER", "CAPITALRADDUS",
-}
+async def _defense_fleet_priority(capital: str) -> list[str]:
+    """Vaisseaux scrapés pour cet amiral : ceux vus en défense d'abord, puis en attaque."""
+    from database.db import get_scraped_fleet_usage
+    _, defense = await get_scraped_fleet_usage(capital, side="defense")
+    _, attack = await get_scraped_fleet_usage(capital)
+    return defense + [s for s in attack if s not in defense]
+
 
 async def get_db_meta_fleets(mode: str = "defense") -> dict:
     """
     Récupère les compositions de flottes méta dynamiquement depuis la BDD (fleet_tier_list et ship_counters).
-    GAC_FLEETS ne sert qu'en cas de secours extrême si la base est vide.
     Retourne un dict: { 'CAPITALNEGOTIATOR': { 'members': [...], 'defense': int } }
     """
     fleets = {}
@@ -339,11 +197,6 @@ async def get_db_meta_fleets(mode: str = "defense") -> dict:
     except Exception as e:
         log.warning(f"[MetaFleets] Erreur lecture flottes BDD: {e}")
 
-    # Secours si BDD totalement vide
-    if not fleets:
-        from services.gac_meta import GAC_FLEETS
-        fleets = dict(GAC_FLEETS)
-
     return fleets
 
 
@@ -356,14 +209,7 @@ def _build_fleet_from_roster(roster_index: dict, used_base_ids: set, db_fleets: 
     roster_upper = {k.upper(): v for k, v in (roster_index or {}).items()}
     available = []
 
-    # Ordre de priorité des capitals (meilleure défense en premier)
-    cap_priority_order = [
-        "CAPITALLEVIATHAN", "CAPITALEXECUTOR", "CAPITALPROFUNDITY", "CAPITALMONCALAMARICRUISER",
-        "CAPITALNEGOTIATOR", "CAPITALJEDICRUISER", "CAPITALMALEVOLENCE", "CAPITALCHIMAERA",
-        "CAPITALSTARDESTROYER", "CAPITALFINALIZER", "CAPITALRADDUS",
-    ]
-
-    for cap in cap_priority_order:
+    for cap in sorted(u for u in roster_upper if u.startswith("CAPITAL")):
         cap_data = roster_upper.get(cap)
         if not cap_data:
             continue
@@ -374,12 +220,12 @@ def _build_fleet_from_roster(roster_index: dict, used_base_ids: set, db_fleets: 
         # Score de ce capital
         score = rarity * 20 + cap_data.get("relic_tier", 0) * 10 + cap_data.get("gear_tier", 0)
 
-        # Membres depuis la BDD (si disponible) sinon depuis FLEET_SYNERGY_PRIORITY
+        # Membres scrapés (complétés ensuite par _complete_fleet_lineup)
         if cap in db_fleets:
             base_members = [m for m in db_fleets[cap]["members"] if m != cap]
             defense_score = db_fleets[cap].get("defense", 5)
         else:
-            base_members = FLEET_SYNERGY_PRIORITY.get(cap, [])
+            base_members = []
             defense_score = 5
 
         available.append({
@@ -903,7 +749,7 @@ async def _predict_zones(enemy_index: dict, quotas: dict, fmt: str, ship_base_id
                     if hz == "fleet":
                         cap_rarity = (enemy_index.get(leader.upper()) or enemy_index.get(leader, {})).get("rarity", 7)
                         max_reinforcements = _get_fleet_max_reinforcements(cap_rarity)
-                        valid_members = _complete_fleet_lineup(leader, valid_members, enemy_index, used_base_ids, max_members=3 + max_reinforcements)
+                        valid_members = _complete_fleet_lineup(leader, valid_members, enemy_index, used_base_ids, max_members=3 + max_reinforcements, scraped_priority=await _defense_fleet_priority(leader))
                         log.info(f"[PredictZones] 🚀 Flotte {leader} | Rareté={cap_rarity}★ | Max renforts={max_reinforcements} | Membres retenus={len(valid_members)}")
 
                     # Ajout direct et fidèle de l'équipe historique du joueur
@@ -1042,7 +888,7 @@ async def _predict_zones(enemy_index: dict, quotas: dict, fmt: str, ship_base_id
                 cap_rarity = cap_data_r.get("rarity", 7)
                 max_reinforcements = _get_fleet_max_reinforcements(cap_rarity)
                 max_members = 3 + max_reinforcements
-                valid_members = _complete_fleet_lineup(cap, f["members"], enemy_index, used_base_ids, max_members=max_members)
+                valid_members = _complete_fleet_lineup(cap, f["members"], enemy_index, used_base_ids, max_members=max_members, scraped_priority=await _defense_fleet_priority(cap))
                 zones["Fleet"].append({
                     "leader_id": cap,
                     "members_ids": valid_members,
@@ -1287,7 +1133,7 @@ async def _plan_user_defense(ally_code: str, my_index: dict, quotas: dict, fmt: 
                 max_reinforcements = _get_fleet_max_reinforcements(cap_rarity)
                 # 3 vaisseaux de départ + max_reinforcements selon les étoiles du capital
                 max_members = 3 + max_reinforcements
-                valid_members = _complete_fleet_lineup(cap, f["members"], my_index, used_base_ids, max_members=max_members)
+                valid_members = _complete_fleet_lineup(cap, f["members"], my_index, used_base_ids, max_members=max_members, scraped_priority=await _defense_fleet_priority(cap))
                 log.info(f"[PlanUserDefense] 🚀 Flotte {cap} | Rareté={cap_rarity}★ | Max renforts={max_reinforcements} | Membres retenus={len(valid_members)}")
                 zones["Fleet"].append({
                     "leader_id": cap,

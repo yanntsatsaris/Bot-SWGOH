@@ -77,6 +77,7 @@ class GacPlanner:
                 meta_rows = await cur.fetchall()
 
         from services.portrait_cache import get_unit_name
+        from services.galactic_legends import get_galactic_legends
         import re
 
         slug_to_base = {}
@@ -111,13 +112,9 @@ class GacPlanner:
             if "GLREY" in units and "EZRAEXILE" in units:
                 continue
 
-            # Certains personnages sont TOUJOURS en leader dans leur équipe méta.
-            # Si swgoh.gg les met ailleurs dans la liste, on les remonte en position 0.
-            FORCED_LEADERS = {
-                "JABBATHEHUTT", "GLLEIA", "GLREY", "GLAHSOKATANO",
-                "SUPREMELEADERKYLOREN", "LORDVADER", "SITHPALPATINE",
-                "JEDIMASTERKENOBI", "JEDIMASTERLUKESKYWALKER",
-            }
+            # Une Légende Galactique est TOUJOURS le leader de son équipe.
+            # Si swgoh.gg la met ailleurs dans la liste, on la remonte en position 0.
+            FORCED_LEADERS = get_galactic_legends()
             for forced in FORCED_LEADERS:
                 if forced in units and units[0] != forced:
                     units.remove(forced)

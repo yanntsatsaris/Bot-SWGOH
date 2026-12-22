@@ -30,17 +30,20 @@ class GacGlobalMetaCog(commands.Cog):
 
         logger.info("Démarrage de la mise à jour hebdomadaire de la Meta GAC (Mercredi — Jour d'inscription)...")
         
-        # 5v5 Attack
-        await self.scraper.fetch_and_parse(format_type="5v5", mode="attack")
-        # 5v5 Defense
-        await self.scraper.fetch_and_parse(format_type="5v5", mode="defense")
-        # 3v3 Attack
-        await self.scraper.fetch_and_parse(format_type="3v3", mode="attack")
-        # 3v3 Defense
-        await self.scraper.fetch_and_parse(format_type="3v3", mode="defense")
-        
-        logger.info("Mise à jour hebdomadaire de la Meta GAC (Mercredi) terminée avec succès.")
+        failures = await self._update_all_meta()
+        if failures:
+            logger.error(f"Mise à jour de la Meta GAC en échec pour : {', '.join(failures)}. Anciennes données conservées.")
+        else:
+            logger.info("Mise à jour hebdomadaire de la Meta GAC (Mercredi) terminée avec succès.")
 
+    async def _update_all_meta(self) -> list[str]:
+        """Scrape les 4 combinaisons format/mode et retourne celles qui ont échoué."""
+        failures = []
+        for format_type in ("5v5", "3v3"):
+            for mode in ("attack", "defense"):
+                if not await self.scraper.fetch_and_parse(format_type=format_type, mode=mode):
+                    failures.append(f"{format_type} {mode}")
+        return failures
 
     @daily_meta_update.before_loop
     async def before_daily_meta_update(self):
@@ -55,16 +58,12 @@ class GacGlobalMetaCog(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         await interaction.followup.send(ephemeral=True, content="🔄 Lancement de la mise à jour de la Meta GAC (ça va prendre environ 1 à 2 minutes)...")
         
-        # 5v5 Attack
-        await self.scraper.fetch_and_parse(format_type="5v5", mode="attack")
-        # 5v5 Defense
-        await self.scraper.fetch_and_parse(format_type="5v5", mode="defense")
-        # 3v3 Attack
-        await self.scraper.fetch_and_parse(format_type="3v3", mode="attack")
-        # 3v3 Defense
-        await self.scraper.fetch_and_parse(format_type="3v3", mode="defense")
-        
-        await interaction.followup.send(ephemeral=True, content="✅ Mise à jour des Meta Squads (5v5 et 3v3, 3 dernières saisons) terminée avec succès !")
+        failures = await self._update_all_meta()
+        if failures:
+            message = f"❌ Échec de la mise à jour pour : {', '.join(failures)}. Anciennes données conservées. Voir les logs."
+        else:
+            message = "✅ Mise à jour des Meta Squads (5v5 et 3v3) terminée avec succès !"
+        await interaction.followup.send(ephemeral=True, content=message)
 
     @app_commands.command(
         name="gac-meta-squads",

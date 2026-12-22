@@ -71,20 +71,33 @@ def scrape(target_url, output_file, format_type, mode):
             # Les liens sont cachés dans le menu déroulant, find_element() va timeout car ils ne sont pas visibles.
             # On utilise BeautifulSoup pour lire le DOM brut sans se soucier de la visibilité !
             from bs4 import BeautifulSoup
-            soup = BeautifulSoup(sb.get_page_source(), 'html.parser')
-            
+
+            # Attente active : le menu des saisons peut arriver après le tableau
             season_hrefs = []
-            for a in soup.find_all('a'):
-                if a.string and f"- {format_type}" in a.string:
+            for _ in range(20):
+                html = sb.get_page_source()
+                soup = BeautifulSoup(html, 'html.parser')
+                season_links = [a for a in soup.find_all('a') if "season_id=" in (a.get('href') or "")]
+                for a in season_links:
+                    label = " ".join(a.get_text(" ").split())
                     href = a.get('href')
-                    if href not in season_hrefs:
+                    if label.endswith(f"- {format_type}") and href not in season_hrefs:
                         season_hrefs.append(href)
-                    if len(season_hrefs) >= 5: # On prend les 5 dernières saisons de ce format !
-                        break
-            
+                if season_hrefs:
+                    break
+                sb.sleep(0.5)
+
+            season_hrefs = season_hrefs[:5]  # Les 5 dernières saisons de ce format
+
             if not season_hrefs:
+                # Diagnostic : ce que le navigateur voit réellement
+                title = soup.title.get_text(strip=True) if soup.title else None
+                markers = [m for m in ("Just a moment", "cf-turnstile", "Checking your browser") if m in html]
+                labels = [" ".join(a.get_text(" ").split()) for a in season_links[:8]]
+                print(f"[WORKER] Diagnostic : titre={title!r} taille={len(html)} cloudflare={markers}")
+                print(f"[WORKER] Diagnostic : {len(season_links)} liens de saison, libellés={labels}")
                 raise Exception(f"Aucun lien pour le format {format_type} introuvable dans le DOM.")
-                
+
             print(f"[WORKER] URLs de saisons trouvées : {season_hrefs}")
             
             all_htmls = []

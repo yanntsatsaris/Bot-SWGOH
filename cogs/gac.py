@@ -86,39 +86,41 @@ async def unit_autocomplete(interaction: discord.Interaction, current: str) -> l
         if current_lower:
             # 1. Recherche prioritaire dans les abréviations (ex: SLKR, CLS, JMK...)
             try:
-                if has_zone:
-                    cursor_alias = await db.execute(
-                        """
-                        SELECT a.alias, c.base_id, c.name
-                        FROM unit_aliases a
-                        JOIN game_characters c ON UPPER(a.base_id) = UPPER(c.base_id)
-                        WHERE c.type = ? AND (LOWER(a.alias) = ? OR LOWER(a.alias) LIKE ?)
-                        ORDER BY LENGTH(a.alias) ASC, a.alias ASC
-                        LIMIT 15
-                        """,
-                        (target_type, current_lower, f"{current_lower}%")
-                    )
-                else:
-                    cursor_alias = await db.execute(
-                        """
-                        SELECT a.alias, c.base_id, c.name
-                        FROM unit_aliases a
-                        JOIN game_characters c ON UPPER(a.base_id) = UPPER(c.base_id)
-                        WHERE LOWER(a.alias) = ? OR LOWER(a.alias) LIKE ?
-                        ORDER BY LENGTH(a.alias) ASC, a.alias ASC
-                        LIMIT 15
-                        """,
-                        (current_lower, f"{current_lower}%")
-                    )
-                alias_rows = await cursor_alias.fetchall()
-                for r in alias_rows:
-                    bid = r["base_id"].upper()
-                    if bid not in already_selected and bid not in seen_bids:
-                        choices.append(app_commands.Choice(
-                            name=f"⚡ [{r['alias'].upper()}] {r['name']} ({r['base_id']})",
-                            value=r["base_id"]
-                        ))
-                        seen_bids.add(bid)
+                # Connexion dédiée : un échec ici ne doit pas bloquer la recherche standard (PostgreSQL)
+                async with get_db() as alias_db:
+                    if has_zone:
+                        cursor_alias = await alias_db.execute(
+                            """
+                            SELECT a.alias, c.base_id, c.name
+                            FROM unit_aliases a
+                            JOIN game_characters c ON UPPER(a.base_id) = UPPER(c.base_id)
+                            WHERE c.type = ? AND (LOWER(a.alias) = ? OR LOWER(a.alias) LIKE ?)
+                            ORDER BY LENGTH(a.alias) ASC, a.alias ASC
+                            LIMIT 15
+                            """,
+                            (target_type, current_lower, f"{current_lower}%")
+                        )
+                    else:
+                        cursor_alias = await alias_db.execute(
+                            """
+                            SELECT a.alias, c.base_id, c.name
+                            FROM unit_aliases a
+                            JOIN game_characters c ON UPPER(a.base_id) = UPPER(c.base_id)
+                            WHERE LOWER(a.alias) = ? OR LOWER(a.alias) LIKE ?
+                            ORDER BY LENGTH(a.alias) ASC, a.alias ASC
+                            LIMIT 15
+                            """,
+                            (current_lower, f"{current_lower}%")
+                        )
+                    alias_rows = await cursor_alias.fetchall()
+                    for r in alias_rows:
+                        bid = r["base_id"].upper()
+                        if bid not in already_selected and bid not in seen_bids:
+                            choices.append(app_commands.Choice(
+                                name=f"⚡ [{r['alias'].upper()}] {r['name']} ({r['base_id']})",
+                                value=r["base_id"]
+                            ))
+                            seen_bids.add(bid)
             except Exception as err:
                 log.debug("Erreur recherche alias dans autocomplete: %s", err)
 

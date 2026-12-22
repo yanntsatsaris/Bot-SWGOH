@@ -22,7 +22,7 @@ class PortraitReviewView(discord.ui.View):
         async with get_db() as db:
             await db.execute(
                 "UPDATE game_characters SET is_image_valid = ? WHERE base_id = ?",
-                (1 if is_valid else 0, self.base_id)
+                (bool(is_valid), self.base_id)
             )
         
         status_text = "✅ Image validée." if is_valid else "❌ Image signalée comme incorrecte."
@@ -45,8 +45,8 @@ async def unit_autocomplete(interaction: discord.Interaction, current: str) -> l
     async with get_db() as db:
         # Recherche par nom OU par base_id, insensible à la casse
         cursor = await db.execute(
-            "SELECT base_id, name FROM game_characters WHERE name LIKE ? OR base_id LIKE ? LIMIT 25",
-            (f"%{current}%", f"%{current}%")
+            "SELECT base_id, name FROM game_characters WHERE LOWER(name) LIKE ? OR LOWER(base_id) LIKE ? LIMIT 25",
+            (f"%{current.lower()}%", f"%{current.lower()}%")
         )
         rows = await cursor.fetchall()
         # On limite le nom à 100 caractères (limite Discord)
@@ -138,8 +138,8 @@ class ReviewPortraitsCog(commands.Cog, name="ReviewPortraits"):
             
         async with get_db() as db:
             cursor = await db.execute(
-                "SELECT base_id, name FROM game_characters WHERE name LIKE ? OR base_id LIKE ?",
-                (f"%{recherche}%", f"%{recherche}%")
+                "SELECT base_id, name FROM game_characters WHERE LOWER(name) LIKE ? OR LOWER(base_id) LIKE ?",
+                (f"%{recherche.lower()}%", f"%{recherche.lower()}%")
             )
             rows = await cursor.fetchall()
             

@@ -205,6 +205,21 @@ class PGConnectionWrapper:
     """Enveloppe de connexion pour exécuter des requêtes via asyncpg avec la syntaxe standard."""
     def __init__(self, conn):
         self._conn = conn
+        self._tx = None
+
+    async def begin(self):
+        self._tx = self._conn.transaction()
+        await self._tx.start()
+
+    async def finish(self, success: bool):
+        """Clôt la transaction en cours (commit si succès, rollback sinon)."""
+        if self._tx is None:
+            return
+        tx, self._tx = self._tx, None
+        if success:
+            await tx.commit()
+        else:
+            await tx.rollback()
 
     def execute(self, query: str, parameters: tuple | list = ()):
         return PGExecuteContext(self._conn, query, parameters)
@@ -214,10 +229,13 @@ class PGConnectionWrapper:
         await self._conn.executemany(pg_sql, seq_of_parameters)
 
     async def commit(self):
-        pass
+        # Comme en SQLite : on valide puis on ouvre une nouvelle transaction
+        await self.finish(True)
+        await self.begin()
 
     async def rollback(self):
-        pass
+        await self.finish(False)
+        await self.begin()
 
 
 async def init_db() -> None:
@@ -314,7 +332,16 @@ async def get_db() -> AsyncIterator[Any]:
     if is_postgres():
         pool = await get_pg_pool()
         async with pool.acquire() as conn:
-            yield PGConnectionWrapper(conn)
+            # Même sémantique que SQLite : tout le bloc est validé ou annulé
+            wrapper = PGConnectionWrapper(conn)
+            await wrapper.begin()
+            try:
+                yield wrapper
+            except BaseException:
+                await wrapper.finish(False)
+                raise
+            else:
+                await wrapper.finish(True)
     else:
         async with aiosqlite.connect(DATABASE_PATH) as db:
             db.row_factory = aiosqlite.Row
@@ -1149,7 +1176,7 @@ async def get_active_datacron_sets() -> list[dict]:
     """Retourne la liste des sets de Datacrons actifs avec leurs templates."""
     sets = []
     async with get_db() as db:
-        cursor = await db.execute("SELECT * FROM datacron_sets WHERE is_active = 1 ORDER BY set_id DESC")
+        cursor = await db.execute("SELECT * FROM datacron_sets WHERE is_active = TRUE ORDER BY set_id DESC")
         rows = await cursor.fetchall()
         for r in rows:
             s_dict = dict(r)
@@ -1191,7 +1218,7 @@ async def get_datacrons_for_character(base_id: str) -> list[dict]:
             FROM datacron_affixes da
             JOIN datacron_templates dt ON da.template_id = dt.template_id
             JOIN datacron_sets ds ON dt.set_id = ds.set_id
-            WHERE ds.is_active = 1 AND UPPER(da.target_unit_id) = ?
+            WHERE ds.is_active = TRUE AND UPPER(da.target_unit_id) = ?
             ORDER BY da.tier DESC
             """,
             (bid,)

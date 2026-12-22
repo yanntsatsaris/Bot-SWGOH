@@ -473,6 +473,31 @@ async def save_counters_to_db(season_id: str, format_type: str, def_leader_id: s
                 )
             )
 
+async def get_player_feedback_teams(def_leader_id: str, format_type: str) -> list[dict]:
+    """Équipes d'attaque jouées par les joueurs contre ce leader, avec leurs victoires."""
+    async with get_db() as db:
+        cursor = await db.execute(
+            """
+            SELECT atk_leader_id, atk_members_ids,
+                   COUNT(*) as total,
+                   SUM(CASE WHEN outcome = 'win' THEN 1 ELSE 0 END) as wins
+            FROM counter_feedback
+            WHERE def_leader_id = ? AND format = ?
+            GROUP BY atk_leader_id, atk_members_ids
+            """,
+            (def_leader_id, format_type)
+        )
+        rows = await cursor.fetchall()
+    return [
+        {
+            "atk_leader_id": r["atk_leader_id"],
+            "atk_members_ids": json.loads(r["atk_members_ids"] or "[]"),
+            "total": r["total"],
+            "wins": r["wins"] or 0,
+        }
+        for r in rows
+    ]
+
 async def get_counters_from_db(def_leader_id: str, format_type: str) -> list[dict]:
     """
     Récupère tous les counters pour un leader défensif donné.
@@ -1529,6 +1554,37 @@ async def save_ship_counters(season_id: str, def_capital: str, counters_data: li
             )
             saved += 1
     return saved
+
+
+async def get_scraped_fleet_usage(atk_capital: str) -> tuple[list[str], list[str]]:
+    """
+    Vaisseaux les plus joués avec ce vaisseau amiral dans les flottes scrapées.
+    Retourne (classement pour les 3 titulaires, classement pour les renforts).
+    """
+    async with get_db() as db:
+        cursor = await db.execute(
+            "SELECT atk_members_ids, seen FROM ship_counters WHERE UPPER(atk_capital) = UPPER(?)",
+            (atk_capital,),
+        )
+        rows = await cursor.fetchall()
+
+    front: dict[str, int] = {}
+    overall: dict[str, int] = {}
+    for row in rows:
+        try:
+            members = json.loads(row["atk_members_ids"] or "[]")
+        except ValueError:
+            continue
+        weight = row["seen"] or 1
+        for position, ship in enumerate(members):
+            ship = ship.upper()
+            overall[ship] = overall.get(ship, 0) + weight
+            if position < 3:
+                front[ship] = front.get(ship, 0) + weight
+    return (
+        sorted(front, key=front.get, reverse=True),
+        sorted(overall, key=overall.get, reverse=True),
+    )
 
 
 async def get_ship_counters(def_capital: str, season_id: str = "current") -> list[dict]:

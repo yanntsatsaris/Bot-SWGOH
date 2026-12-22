@@ -13,6 +13,9 @@ from services.gac_meta import GAC_FLEETS, GAC_TEAMS
 
 log = logging.getLogger(__name__)
 
+# Taux de victoire à partir duquel un contre sans GL suffit à garder les GL de côté
+GL_SAVE_WIN_PCT = 80
+
 LEAGUE_MAP = {
     1: "CARBONITE",
     2: "BRONZIUM",
@@ -198,12 +201,16 @@ def _complete_fleet_lineup(
     base_members: list[str],
     roster_index: dict,
     used_ids: set,
-    max_members: int = 7
+    max_members: int = 7,
+    scraped_priority: list[str] | None = None,
 ) -> list[str]:
     """
     Construit une composition de flotte complète (front + renforts jusqu'à max_members) :
     1. Conserve les membres de départ valides (possédés, non utilisés, synergiques).
     2. Complète avec les meilleurs vaisseaux synergiques disponibles dans le roster.
+
+    Avec scraped_priority (plan d'attaque), seules les données scrapées comptent : aucun filtre
+    écrit à la main, et les renforts suivent leur fréquence d'utilisation.
     """
     cap_upper = (cap_id or "").upper()
     roster_upper = {k.upper(): v for k, v in (roster_index or {}).items()}
@@ -223,7 +230,7 @@ def _complete_fleet_lineup(
     result = []
     seen = set()
 
-    allowed = CAPITAL_ALLOWED_SHIPS.get(cap_upper, set())
+    allowed = set() if scraped_priority is not None else CAPITAL_ALLOWED_SHIPS.get(cap_upper, set())
 
     # 1. Ajouter les membres de base valides
     for m in (base_members or []):
@@ -236,7 +243,10 @@ def _complete_fleet_lineup(
                     return result
 
     # 2. Compléter jusqu'à max_members avec les vaisseaux prioritaires synergiques
-    priority_list = FLEET_SYNERGY_PRIORITY.get(cap_upper, list(allowed))
+    if scraped_priority is not None:
+        priority_list = scraped_priority
+    else:
+        priority_list = FLEET_SYNERGY_PRIORITY.get(cap_upper, list(allowed))
 
     def _ship_power(bid: str):
         ud = roster_upper.get(bid, {})
@@ -254,8 +264,9 @@ def _complete_fleet_lineup(
             if not allowed or resolved in allowed or (SHIP_ALIASES.get(resolved) in allowed):
                 candidates.append(resolved)
 
-    # Trier les renforts par puissance dans le roster
-    candidates.sort(key=_ship_power, reverse=True)
+    # Trier les renforts par puissance dans le roster (l'ordre scrapé est déjà un classement)
+    if scraped_priority is None:
+        candidates.sort(key=_ship_power, reverse=True)
 
     for c in candidates:
         if c not in seen:
@@ -1583,7 +1594,11 @@ async def generate_attack_plan(discord_id: str, my_index: dict, enemy_zones: dic
     4. Maximise le nombre total de secteurs couverts avec le meilleur taux de victoire global.
     """
     from database.db import get_used_units, get_active_sector_statuses, get_attack_team_by_slot
-    from services.gac_attack_planner import get_best_counter_with_memory
+    from services.gac_attack_planner import (
+        get_best_counter_with_memory, merge_player_teams, score_counter, CAPITAL_MAP,
+    )
+    from database.db import get_counter_feedback_stats, get_scraped_fleet_usage
+    from services.galactic_legends import get_galactic_legends
 
     used_units = set(await get_used_units(discord_id))
     sector_statuses = await get_active_sector_statuses(discord_id)
@@ -1639,19 +1654,6 @@ async def generate_attack_plan(discord_id: str, my_index: dict, enemy_zones: dic
             continue
 
         # Chercher les ship counters depuis la BDD avec normalisation des IDs
-        CAPITAL_MAP = {
-            "NEGOTIATOR": "CAPITALNEGOTIATOR",
-            "PROFUNDITY": "CAPITALPROFUNDITY",
-            "LEVIATHAN": "CAPITALLEVIATHAN",
-            "EXECUTOR": "CAPITALEXECUTOR",
-            "HOMEONE": "CAPITALMONCALAMARICRUISER",
-            "CHIMAERA": "CAPITALCHIMAERA",
-            "FINALIZER": "CAPITALFINALIZER",
-            "EXECUTRIX": "CAPITALSTARDESTROYER",
-            "MALEVOLENCE": "CAPITALMALEVOLENCE",
-            "RADDUS": "CAPITALRADDUS",
-            "ENDURANCE": "CAPITALJEDICRUISER",
-        }
         norm_cap = CAPITAL_MAP.get(def_capital.upper(), def_capital.upper())
 
         try:
@@ -1663,20 +1665,27 @@ async def generate_attack_plan(discord_id: str, my_index: dict, enemy_zones: dic
             log.warning(f"[AttackPlan] Erreur get_ship_counters({norm_cap}): {_e}")
             ship_counters_raw = []
 
+        ship_counters_raw = [
+            {**sc, "atk_leader_id": sc.get("atk_capital")} for sc in ship_counters_raw
+        ]
+        ship_counters_raw = await merge_player_teams(ship_counters_raw, norm_cap, fmt)
+
         converted_fleet = []
         for sc in ship_counters_raw:
-            atk_cap = (sc.get("atk_capital") or "").upper()
+            atk_cap = (sc.get("atk_leader_id") or "").upper()
             atk_members = [m.upper() for m in sc.get("atk_members_ids", []) if m]
             
             # Le joueur DOIT posséder le vaisseau amiral d'attaque et il ne doit pas être déjà brûlé
             if not atk_cap or atk_cap not in player_ship_ids or atk_cap in used_units_fleet:
                 continue
 
+            front_usage, fleet_usage = await get_scraped_fleet_usage(atk_cap)
+
             # Front ships (les 3 vaisseaux de départ obligatoires)
             front_ships = [s for s in atk_members[:3] if s in player_ship_ids and s not in used_units_fleet]
             if len(front_ships) < 3:
                 # Si atk_members avait moins de 3 ships disponibles, tenter de compléter via la synergie
-                front_ships = _complete_fleet_lineup(atk_cap, atk_members[:3], my_index, used_units_fleet, max_members=3)
+                front_ships = _complete_fleet_lineup(atk_cap, atk_members[:3], my_index, used_units_fleet, max_members=3, scraped_priority=front_usage)
                 if len(front_ships) < 3:
                     continue
 
@@ -1691,7 +1700,8 @@ async def generate_attack_plan(discord_id: str, my_index: dict, enemy_zones: dic
                 front_ships + atk_members[3:],
                 my_index,
                 used_units_fleet,
-                max_members=max_total_ships
+                max_members=max_total_ships,
+                scraped_priority=fleet_usage,
             )
 
             converted_fleet.append({
@@ -1703,8 +1713,10 @@ async def generate_attack_plan(discord_id: str, my_index: dict, enemy_zones: dic
                 "def_leader_id":   norm_cap,
                 "def_members_ids": def_members,
             })
+            fleet_feedback = await get_counter_feedback_stats(atk_cap, norm_cap, fmt)
+            converted_fleet[-1]["final_score"] = score_counter(sc.get("win_pct", 0.0), sc.get("seen", 0), fleet_feedback)
 
-        converted_fleet.sort(key=lambda x: (x.get("win_pct", 0), x.get("seen", 0)), reverse=True)
+        converted_fleet.sort(key=lambda x: (x["final_score"], x.get("seen", 0)), reverse=True)
         best_fleet = converted_fleet[fleet_offset] if fleet_offset < len(converted_fleet) else (converted_fleet[0] if converted_fleet else None)
 
         fleet_slots.append({
@@ -1835,13 +1847,18 @@ async def generate_attack_plan(discord_id: str, my_index: dict, enemy_zones: dic
 
             # ── Règle anti-gaspillage des Légendes Galactiques (GL Overkill) ──
             # Si l'équipe ennemie n'est PAS une GL, privilégier les contres non-GL à haut win rate
-            GL_UNITS = {"SITHPALPATINE", "SUPREMELEADERKYLOREN", "JEDIMASTERKENOBI", "GLREY", "LORDVADER", "JEDIMASTERLUKE", "JABBATHEHUTT", "AHSOKATANO", "GLAHSOKATANO", "GLLEIA", "LEIAORGANA", "LEIAORGANAGL"}
+            GL_UNITS = get_galactic_legends()
             def_leader_id = (def_leader or "").upper()
-            if def_leader_id not in GL_UNITS and offset == 0:
-                available_candidates.sort(key=lambda c: (
-                    0 if c["atk_leader_id"].upper() not in GL_UNITS else 1,
-                    -c.get("win_pct", 0)
-                ))
+            if def_leader_id not in GL_UNITS:
+                # Les GL ne sont gardées de côté que si un contre sans GL est assez fiable
+                strong = [
+                    c for c in available_candidates
+                    if c["atk_leader_id"].upper() not in GL_UNITS and c.get("win_pct", 0) >= GL_SAVE_WIN_PCT
+                ]
+                if strong:
+                    available_candidates = strong + [c for c in available_candidates if c not in strong]
+                else:
+                    available_candidates = sorted(available_candidates, key=lambda c: c.get("final_score", 0), reverse=True)
 
             chosen_c = available_candidates[target_idx]
             if chosen_c.get("win_pct", 0) == 0:
@@ -1852,33 +1869,6 @@ async def generate_attack_plan(discord_id: str, my_index: dict, enemy_zones: dic
             # Vérification stricte anti-doublon avant validation
             atk_members = list(chosen_c.get("atk_members_ids", []))
             
-            # ── Compléter les équipes incomplètes à 5 membres en 5v5 (ex: Gungans 4/5) ──
-            from services.gac_attack_planner import RECOGNIZED_SOLO_LEADERS
-            ldr_upper = chosen_c["atk_leader_id"].upper()
-            if fmt == "5v5" and len(atk_members) < 4 and ldr_upper not in RECOGNIZED_SOLO_LEADERS and len(atk_members) >= 2:
-                FACTION_FILLERS = {
-                    "BOSSNASS": ["GUNGANPHALANX", "GUNGANBOOMADIER", "CAPTAINTARPALS", "JARJARBINKS"],
-                    "GRIEVOUS": ["DROIDEKA", "B2SUPERBATTLEDROID", "MAGNAGUARD", "B1BATTLEDROIDV2", "STAP"],
-                    "VEERS": ["DARKTROOPER", "COLONELSTARCK", "ADMIRALPIETT", "RANGETROOPER", "MOFFGIDEONS1"],
-                    "IDENVERSIOEMPIRE": ["MAGMATROOPER", "DEATHTROOPER", "STORMTROOPER", "SCOUTTROOPER", "SNOWTROOPER"],
-                    "COMMANDERLUKESKYWALKER": ["CHEWBACCALEGENDARY", "HANSOLO", "C3POLEGENDARY", "CHIRRUTIMWE", "BAZEMALBUS"],
-                    "HEROAMIRAL": ["KAPEX", "CT7567", "CC2224", "CT210408", "CT5555", "ARCTROOPER501ST"],
-                    "GEONOSIANBROODALPHA": ["GEONOSIANSOLDIER", "GEONOSIANSPY", "POGGLETHELESSER", "SUNFAC"],
-                    "PADMEAMIDALA": ["JEDIKNIGHTANAKIN", "GENERALKENOBI", "AHSOKATANO", "C3POLEGENDARY", "BARRISSOFFEE"],
-                    "FINN": ["REYJEDITRAINING", "POE", "BB8", "RESISTANCETROOPER", "AMILYNHOLDO"],
-                    "DARTHTRAYA": ["DARTHNIHILUS", "DARTHSION", "SAVAGEOPRESS", "TALON", "DARTHBANE"],
-                }
-                candidates_pool = FACTION_FILLERS.get(ldr_upper, [])
-                for f_unit in candidates_pool:
-                    if f_unit in my_index and f_unit not in assigned_units and f_unit not in atk_members and f_unit != ldr_upper:
-                        f_data = my_index[f_unit]
-                        if f_data.get("combat_type", 1) == 1 and (f_data.get("relic_tier", 0) > 0 or f_data.get("gear_tier", 0) >= 8):
-                            atk_members.append(f_unit)
-                            log.info(f"Équipe 5v5 complétée pour {ldr_upper} avec {f_unit}")
-                            if len(atk_members) == 4:
-                                break
-                chosen_c["atk_members_ids"] = atk_members
-
             atk_units = set([chosen_c["atk_leader_id"]] + atk_members)
             if not atk_units.intersection(assigned_units):
                 assigned_units.update(atk_units)

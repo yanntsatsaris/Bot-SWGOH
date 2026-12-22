@@ -3,7 +3,12 @@ services/gac_attack_planner.py
 Planification et filtrage des counters.
 """
 import logging
-from database.db import get_counters_from_db, get_counter_feedback_stats
+from database.db import (
+    get_counters_from_db,
+    get_counter_feedback_stats,
+    get_player_feedback_teams,
+    record_counter_feedback,
+)
 
 log = logging.getLogger(__name__)
 
@@ -222,7 +227,9 @@ def filter_counters_by_roster(
             penalty = min(50.0, abs(relic_delta) * tier_rate)
             adjusted_win_pct = max(15.0, base_win_pct - penalty)
 
-        final_score = counter.get("final_score", adjusted_win_pct / 100 if adjusted_win_pct > 1 else adjusted_win_pct)
+        # Score mémoire, diminué de la pénalité de reliques appliquée au taux de victoire
+        relic_penalty = max(0.0, (base_win_pct - adjusted_win_pct) / 100)
+        final_score = max(0.0, counter.get("final_score", base_win_pct / 100) - relic_penalty)
         
         # Pénalité si zéta vital manquant (ex: Mando 0 zéta)
         if missing_zeta:
@@ -258,16 +265,15 @@ def filter_counters_by_roster(
             "missing_omicron":     missing_omicron,
             "missing_zeta":        missing_zeta,
             "needs_omicron":       len(missing_omicron) > 0,
-            "composite_score":     final_score * (1.5 if all_ready else availability),
+            "final_score":         final_score,
         })
 
     result.sort(key=lambda c: (
         1 if c["all_members_ready"] else 0,
-        1 if c.get("win_pct", 0) >= 80 else (1 if c.get("win_pct", 0) >= 50 else 0),
+        round(c["final_score"] * 20),     # paliers de 5 % (données scrapées + retours joueurs)
+        c.get("is_def_match", 0),
         c.get("relic_delta_score", 0),
         c["roster_power"],
-        c.get("final_score", 0),
-        c.get("is_def_match", 0),
         c["roster_availability"],
     ), reverse=True)
 
@@ -286,87 +292,74 @@ def filter_counters_by_roster(
 
 
 
-# Dictionnaire de secours des contres méta universels (Hard Counters & Solos reconnus)
-UNIVERSAL_META_COUNTERS = {
-    "DARTHSIDIOUS": [
-        {"def_leader_id": "DARTHSIDIOUS", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 98.0, "seen": 900, "avg_banners": 63.0},
-        {"def_leader_id": "DARTHSIDIOUS", "def_members_ids": [], "atk_leader_id": "COMMANDERLUKESKYWALKER", "atk_members_ids": ["HANSOLO", "CHEWBACCA"], "win_pct": 96.0, "seen": 1100, "avg_banners": 56.0},
-        {"def_leader_id": "DARTHSIDIOUS", "def_members_ids": [], "atk_leader_id": "SITHPALPATINE", "atk_members_ids": [], "win_pct": 99.0, "seen": 700, "avg_banners": 64.0},
-        {"def_leader_id": "DARTHSIDIOUS", "def_members_ids": [], "atk_leader_id": "SUPREMELEADERKYLOREN", "atk_members_ids": [], "win_pct": 98.0, "seen": 800, "avg_banners": 63.0},
-    ],
-    "SIDIOUS": [
-        {"def_leader_id": "SIDIOUS", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 98.0, "seen": 900, "avg_banners": 63.0},
-    ],
-    "DARTHNIHILUS": [
-        {"def_leader_id": "DARTHNIHILUS", "def_members_ids": [], "atk_leader_id": "BOSSK", "atk_members_ids": ["BOBAFETT", "MANDALORIAN"], "win_pct": 95.0, "seen": 800, "avg_banners": 56.0},
-        {"def_leader_id": "DARTHNIHILUS", "def_members_ids": [], "atk_leader_id": "COMMANDERLUKESKYWALKER", "atk_members_ids": ["HANSOLO", "CHEWBACCA"], "win_pct": 96.0, "seen": 1000, "avg_banners": 56.0},
-        {"def_leader_id": "DARTHNIHILUS", "def_members_ids": [], "atk_leader_id": "VEERS", "atk_members_ids": ["ADMIRALPIETT", "DARKTROOPER"], "win_pct": 97.0, "seen": 900, "avg_banners": 58.0},
-        {"def_leader_id": "DARTHNIHILUS", "def_members_ids": [], "atk_leader_id": "CAPTAINREX", "atk_members_ids": ["CT7567", "CT210408"], "win_pct": 95.0, "seen": 700, "avg_banners": 57.0},
-        {"def_leader_id": "DARTHNIHILUS", "def_members_ids": [], "atk_leader_id": "JEDIKNIGHTREVAN", "atk_members_ids": ["GRANDMASTERYODA", "JOLEEBINDO"], "win_pct": 94.0, "seen": 850, "avg_banners": 54.0},
-        {"def_leader_id": "DARTHNIHILUS", "def_members_ids": [], "atk_leader_id": "DARTHVADER", "atk_members_ids": ["EMPERORPALPATINE", "MARAJADE"], "win_pct": 95.0, "seen": 900, "avg_banners": 57.0},
-        {"def_leader_id": "DARTHNIHILUS", "def_members_ids": [], "atk_leader_id": "SUPREMELEADERKYLOREN", "atk_members_ids": [], "win_pct": 99.0, "seen": 800, "avg_banners": 63.0},
-        {"def_leader_id": "DARTHNIHILUS", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 90.0, "seen": 400, "avg_banners": 61.0},
-    ],
-    "NIGHTSISTERMOTHER": [
-        {"def_leader_id": "NIGHTSISTERMOTHER", "def_members_ids": [], "atk_leader_id": "VEERS", "atk_members_ids": ["ADMIRALPIETT", "DARKTROOPER"], "win_pct": 96.0, "seen": 1500, "avg_banners": 56.0},
-        {"def_leader_id": "NIGHTSISTERMOTHER", "def_members_ids": [], "atk_leader_id": "SUPREMELEADERKYLOREN", "atk_members_ids": [], "win_pct": 99.0, "seen": 800, "avg_banners": 64.0},
-        {"def_leader_id": "NIGHTSISTERMOTHER", "def_members_ids": [], "atk_leader_id": "DARTHVADER", "atk_members_ids": ["EMPERORPALPATINE", "MARAJADE"], "win_pct": 91.0, "seen": 900, "avg_banners": 55.0},
-    ],
-    "BOSSK": [
-        {"def_leader_id": "BOSSK", "def_members_ids": [], "atk_leader_id": "DARTHVADER", "atk_members_ids": ["EMPERORPALPATINE", "GRANDMOFFTARKIN"], "win_pct": 95.0, "seen": 1800, "avg_banners": 57.0},
-        {"def_leader_id": "BOSSK", "def_members_ids": [], "atk_leader_id": "NEST", "atk_members_ids": [], "win_pct": 93.0, "seen": 700, "avg_banners": 62.0},
-        {"def_leader_id": "BOSSK", "def_members_ids": [], "atk_leader_id": "IDENVERSIOEMPIRE", "atk_members_ids": ["DEATHTROOPER", "STORMTROOPER"], "win_pct": 94.0, "seen": 900, "avg_banners": 58.0},
-        {"def_leader_id": "BOSSK", "def_members_ids": [], "atk_leader_id": "GREEFCARGA", "atk_members_ids": ["MANDALORIAN", "CARADUNE"], "win_pct": 94.0, "seen": 1500, "avg_banners": 54.0},
-        {"def_leader_id": "BOSSK", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 88.0, "seen": 400, "avg_banners": 61.0},
-        {"def_leader_id": "BOSSK", "def_members_ids": [], "atk_leader_id": "BADBATCHHUNTER", "atk_members_ids": ["BADBATCHTECH", "BADBATCHECHO"], "win_pct": 96.0, "seen": 900, "avg_banners": 56.0},
-    ],
-    "NUTEGUNRAY": [
-        {"def_leader_id": "NUTEGUNRAY", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 95.0, "seen": 800, "avg_banners": 63.0},
-        {"def_leader_id": "NUTEGUNRAY", "def_members_ids": [], "atk_leader_id": "IDENVERSIOEMPIRE", "atk_members_ids": ["DEATHTROOPER", "STORMTROOPER"], "win_pct": 96.0, "seen": 1100, "avg_banners": 58.0},
-    ],
-    "GRIEVOUS": [
-        {"def_leader_id": "GRIEVOUS", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 91.0, "seen": 1000, "avg_banners": 61.0},
-        {"def_leader_id": "GRIEVOUS", "def_members_ids": [], "atk_leader_id": "COMMANDERLUKESKYWALKER", "atk_members_ids": ["HANSOLO", "CHEWBACCA", "R2D2", "C3POLEGENDARY"], "win_pct": 94.0, "seen": 1800, "avg_banners": 54.0},
-        {"def_leader_id": "GRIEVOUS", "def_members_ids": [], "atk_leader_id": "DARTHVADER", "atk_members_ids": ["EMPERORPALPATINE", "GRANDMOFFTARKIN", "ROYALGUARD", "STORMTROOPER"], "win_pct": 93.0, "seen": 1200, "avg_banners": 55.0},
-        {"def_leader_id": "GRIEVOUS", "def_members_ids": [], "atk_leader_id": "IDENVERSIOEMPIRE", "atk_members_ids": ["DEATHTROOPER", "STORMTROOPER", "SHORETROOPER", "SHORETROOPER"], "win_pct": 92.0, "seen": 900, "avg_banners": 54.0},
-    ],
-    "GEONOSIANBROODALPHA": [
-        {"def_leader_id": "GEONOSIANBROODALPHA", "def_members_ids": [], "atk_leader_id": "DARTHVADER", "atk_members_ids": ["GRANDMOFFTARKIN", "EMPERORPALPATINE", "ROYALGUARD", "TARFFUL"], "win_pct": 98.0, "seen": 3500, "avg_banners": 57.0},
-        {"def_leader_id": "GEONOSIANBROODALPHA", "def_members_ids": [], "atk_leader_id": "NEST", "atk_members_ids": [], "win_pct": 93.0, "seen": 900, "avg_banners": 62.0},
-        {"def_leader_id": "GEONOSIANBROODALPHA", "def_members_ids": [], "atk_leader_id": "COMMANDERLUKESKYWALKER", "atk_members_ids": ["HANSOLO", "CHEWBACCA", "R2D2", "HANLEIA"], "win_pct": 90.0, "seen": 800, "avg_banners": 53.0},
-    ],
-    "MONMOTHMA": [
-        {"def_leader_id": "MONMOTHMA", "def_members_ids": [], "atk_leader_id": "NEST", "atk_members_ids": [], "win_pct": 94.0, "seen": 800, "avg_banners": 62.0},
-        {"def_leader_id": "MONMOTHMA", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 90.0, "seen": 400, "avg_banners": 60.0},
-        {"def_leader_id": "MONMOTHMA", "def_members_ids": [], "atk_leader_id": "VEERS", "atk_members_ids": ["ADMIRALPIETT", "DARKTROOPER", "DEATHTROOPER", "STORMTROOPER"], "win_pct": 95.0, "seen": 1100, "avg_banners": 55.0},
-    ],
-    "JABBATHEHUTT": [
-        {"def_leader_id": "JABBATHEHUTT", "def_members_ids": [], "atk_leader_id": "COMMANDERLUKESKYWALKER", "atk_members_ids": ["HANSOLO", "CHEWBACCA", "R2D2", "HANLEIA"], "win_pct": 93.0, "seen": 1200, "avg_banners": 54.0},
-        {"def_leader_id": "JABBATHEHUTT", "def_members_ids": [], "atk_leader_id": "DARTHVADER", "atk_members_ids": ["EMPERORPALPATINE", "GRANDMOFFTARKIN", "ROYALGUARD", "STORMTROOPER"], "win_pct": 92.0, "seen": 900, "avg_banners": 55.0},
-        {"def_leader_id": "JABBATHEHUTT", "def_members_ids": [], "atk_leader_id": "GREEFCARGA", "atk_members_ids": ["MANDALORIAN", "CARADUNE", "IGELEVENB", "BOBAFETT"], "win_pct": 91.0, "seen": 700, "avg_banners": 53.0},
-    ],
-    "QUEENAMIDALA": [
-        {"def_leader_id": "QUEENAMIDALA", "def_members_ids": [], "atk_leader_id": "DARTHVADER", "atk_members_ids": ["EMPERORPALPATINE", "GRANDMOFFTARKIN", "ROYALGUARD", "STORMTROOPER"], "win_pct": 94.0, "seen": 900, "avg_banners": 56.0},
-        {"def_leader_id": "QUEENAMIDALA", "def_members_ids": [], "atk_leader_id": "VEERS", "atk_members_ids": ["ADMIRALPIETT", "DARKTROOPER", "DEATHTROOPER", "STORMTROOPER"], "win_pct": 93.0, "seen": 700, "avg_banners": 54.0},
-        {"def_leader_id": "QUEENAMIDALA", "def_members_ids": [], "atk_leader_id": "NEST", "atk_members_ids": [], "win_pct": 91.0, "seen": 500, "avg_banners": 60.0},
-    ],
-    "DARTHMALGUS": [
-        {"def_leader_id": "DARTHMALGUS", "def_members_ids": [], "atk_leader_id": "COMMANDERLUKESKYWALKER", "atk_members_ids": ["HANSOLO", "CHEWBACCA", "R2D2", "HANLEIA"], "win_pct": 93.0, "seen": 800, "avg_banners": 54.0},
-        {"def_leader_id": "DARTHMALGUS", "def_members_ids": [], "atk_leader_id": "DARTHVADER", "atk_members_ids": ["EMPERORPALPATINE", "GRANDMOFFTARKIN", "ROYALGUARD", "STORMTROOPER"], "win_pct": 91.0, "seen": 700, "avg_banners": 54.0},
-        {"def_leader_id": "DARTHMALGUS", "def_members_ids": [], "atk_leader_id": "SITHPALPATINE", "atk_members_ids": [], "win_pct": 97.0, "seen": 600, "avg_banners": 64.0},
-    ],
-    "CASSIANUNDERCOVER": [
-        {"def_leader_id": "CASSIANUNDERCOVER", "def_members_ids": [], "atk_leader_id": "VEERS", "atk_members_ids": ["ADMIRALPIETT", "DARKTROOPER", "DEATHTROOPER", "STORMTROOPER"], "win_pct": 94.0, "seen": 800, "avg_banners": 56.0},
-        {"def_leader_id": "CASSIANUNDERCOVER", "def_members_ids": [], "atk_leader_id": "IDENVERSIOEMPIRE", "atk_members_ids": ["DEATHTROOPER", "STORMTROOPER", "SHORETROOPER", "ROYALGUARD"], "win_pct": 92.0, "seen": 600, "avg_banners": 54.0},
-        {"def_leader_id": "CASSIANUNDERCOVER", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 89.0, "seen": 400, "avg_banners": 60.0},
-    ],
-    "QIRA": [
-        {"def_leader_id": "QIRA", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 96.0, "seen": 500, "avg_banners": 63.0},
-    ],
-    "CARTHONASI": [
-        {"def_leader_id": "CARTHONASI", "def_members_ids": [], "atk_leader_id": "WAMPA", "atk_members_ids": [], "win_pct": 98.0, "seen": 600, "avg_banners": 64.0},
-    ],
+# Noms courts de vaisseaux amiraux -> base_id
+CAPITAL_MAP = {
+    "NEGOTIATOR": "CAPITALNEGOTIATOR",
+    "PROFUNDITY": "CAPITALPROFUNDITY",
+    "LEVIATHAN": "CAPITALLEVIATHAN",
+    "EXECUTOR": "CAPITALEXECUTOR",
+    "HOMEONE": "CAPITALMONCALAMARICRUISER",
+    "CHIMAERA": "CAPITALCHIMAERA",
+    "FINALIZER": "CAPITALFINALIZER",
+    "EXECUTRIX": "CAPITALSTARDESTROYER",
+    "MALEVOLENCE": "CAPITALMALEVOLENCE",
+    "RADDUS": "CAPITALRADDUS",
+    "ENDURANCE": "CAPITALJEDICRUISER",
 }
+
+# Confiance accordée aux données : un taux observé sur peu de combats est ramené vers 50 %
+PRIOR_SEEN = 20
+# Poids des retours joueurs : plein effet à partir de 3 combats, plafonné à 60 %
+FEEDBACK_FULL_WEIGHT_COUNT = 5
+FEEDBACK_MAX_WEIGHT = 0.6
+
+
+def score_counter(win_pct: float, seen: int, feedback: dict) -> float:
+    """Score entre 0 et 1 combinant les données scrapées et les retours des joueurs."""
+    seen = seen or 0
+    score = ((win_pct or 0) * seen + 50 * PRIOR_SEEN) / (seen + PRIOR_SEEN) / 100
+    if feedback["win_rate"] is None:
+        return score
+    weight = min(feedback["total"] / FEEDBACK_FULL_WEIGHT_COUNT, FEEDBACK_MAX_WEIGHT)
+    return score * (1 - weight) + feedback["win_rate"] * weight
+
+
+async def merge_player_teams(counters: list[dict], def_leader_id: str, format_type: str) -> list[dict]:
+    """Ajoute les équipes gagnantes des joueurs absentes des données scrapées."""
+    known = {(c.get("atk_leader_id") or "").upper() for c in counters}
+    teams = await get_player_feedback_teams(def_leader_id, format_type)
+    for team in sorted(teams, key=lambda t: (t["wins"], t["total"]), reverse=True):
+        leader = team["atk_leader_id"].upper()
+        if team["wins"] <= 0 or leader in known:
+            continue
+        known.add(leader)
+        counters.append({
+            "season_id": "players",
+            "def_leader_id": def_leader_id,
+            "def_members_ids": [],
+            "atk_leader_id": leader,
+            "atk_members_ids": team["atk_members_ids"],
+            "seen": team["total"],
+            "win_pct": round(team["wins"] / team["total"] * 100, 1),
+            "avg_banners": 0.0,
+        })
+    return counters
+
+
+async def record_attack_feedback(enemy_team: dict, atk_units: list[str], format_type: str, won: bool, discord_id: str) -> None:
+    """Mémorise le résultat d'un combat. N'interrompt jamais la commande appelante."""
+    def_leader = ((enemy_team or {}).get("leader_id") or "").upper()
+    def_leader = CAPITAL_MAP.get(def_leader, def_leader)
+    if not atk_units or def_leader in ("", "USED", "NONE", "EMPTY"):
+        return
+    try:
+        await record_counter_feedback(
+            def_leader, enemy_team.get("members_ids") or [], atk_units[0], atk_units[1:],
+            format_type, "win" if won else "loss", discord_id
+        )
+    except Exception as e:
+        log.warning("Impossible d'enregistrer le retour du combat contre %s: %s", def_leader, e)
+
 
 async def get_best_counter_with_memory(
     def_leader_id: str, 
@@ -382,31 +375,7 @@ async def get_best_counter_with_memory(
     """
     counters = await get_counters_from_db(def_leader_id, format_type)
     
-    # ── Fusion avec la base de connaissances méta universelles ─────────────
-    univ_counters = UNIVERSAL_META_COUNTERS.get(def_leader_id.upper(), [])
-    if univ_counters:
-        for uc in univ_counters:
-            found = False
-            for c in counters:
-                if c["atk_leader_id"].upper() == uc["atk_leader_id"].upper():
-                    found = True
-                    if c.get("win_pct", 0) < uc.get("win_pct", 90.0):
-                        c["win_pct"] = uc.get("win_pct", 92.0)
-                        c["seen"] = max(c.get("seen", 0), uc.get("seen", 100))
-                        c["avg_banners"] = max(c.get("avg_banners", 0), uc.get("avg_banners", 60.0))
-                    break
-            if not found:
-                max_m = 2 if format_type == "3v3" else 4
-                counters.append({
-                    "season_id": "meta",
-                    "def_leader_id": def_leader_id,
-                    "def_members_ids": [],
-                    "atk_leader_id": uc["atk_leader_id"],
-                    "atk_members_ids": uc.get("atk_members_ids", [])[:max_m],
-                    "seen": uc.get("seen", 100),
-                    "win_pct": uc.get("win_pct", 92.0),
-                    "avg_banners": uc.get("avg_banners", 60.0)
-                })
+    counters = await merge_player_teams(counters, def_leader_id, format_type)
 
     if not counters:
         return []
@@ -430,11 +399,7 @@ async def get_best_counter_with_memory(
         counter["feedback_total"] = feedback["total"]
         counter["feedback_win_rate"] = feedback["win_rate"]
         
-        swgoh_score = counter.get("win_pct", 0) / 100
-        feedback_score = counter["feedback_win_rate"] if counter["feedback_win_rate"] is not None else swgoh_score
-        confidence_weight = min(feedback["total"] / 10, 0.5)
-        
-        counter["final_score"] = (swgoh_score * (1 - confidence_weight) + feedback_score * confidence_weight)
+        counter["final_score"] = score_counter(counter.get("win_pct", 0), counter.get("seen", 0), feedback)
     
     if excluded_chars:
         counters = [

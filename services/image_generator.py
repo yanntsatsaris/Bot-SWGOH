@@ -23,6 +23,8 @@ import logging
 import os
 from pathlib import Path
 
+from services.galactic_legends import is_galactic_legend
+
 import discord
 from PIL import Image, ImageDraw, ImageFont
 
@@ -130,27 +132,6 @@ def _get_alignment(base_id: str) -> str:
         except Exception as e:
             log.warning("Impossible de charger les alignements: %s", e)
     return _ALIGNMENTS.get(base_id, "Neutral")
-
-
-# Liste de secours si data/galactic_legends.json n'a pas encore été généré par sync_all_units.py
-_GL_FALLBACK = {
-    "JEDIMASTERKENOBI", "LORDVADER", "JABBATHEHUTT", "SUPREMELEADERKYLOREN",
-    "SITHPALPATINE", "GLREY", "GRANDMASTERLUKE", "JEDIMASTERLUKE",
-    "GLLEIA", "LEIAORGANAGL", "GLHONDO", "GLAHSOKATANO", "AHSOKATANOGL", "GLMANDOGROGU",
-}
-_GALACTIC_LEGENDS: set[str] = set()
-
-
-def _is_galactic_legend(base_id: str) -> bool:
-    global _GALACTIC_LEGENDS
-    if not _GALACTIC_LEGENDS:
-        try:
-            import json
-            with open("data/galactic_legends.json", "r", encoding="utf-8") as f:
-                _GALACTIC_LEGENDS = {b.upper() for b in json.load(f)}
-        except Exception as e:
-            log.warning("Impossible de charger les Légendes Galactiques: %s", e)
-    return base_id.upper() in (_GALACTIC_LEGENDS or _GL_FALLBACK)
 
 
 # ---------------------------------------------------------------------------
@@ -263,7 +244,7 @@ def _draw_portrait_cell(
     badge_font = _get_font("bold", 12)
     level_font = _get_font("bold", 10)
     
-    is_gl = _is_galactic_legend(base_id) if base_id else False
+    is_gl = is_galactic_legend(base_id) if base_id else False
     
     # Détermination de la couleur (Light/Dark/Neutral)
     alignment = _get_alignment(base_id) if base_id else "Neutral"

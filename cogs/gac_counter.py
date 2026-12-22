@@ -9,7 +9,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from database.db import get_db, get_counters_from_db, record_counter_feedback
+from database.db import get_db, get_counters_from_db, record_counter_feedback, get_player_feedback_teams
 from services.gac_attack_planner import get_best_counter_with_memory
 from services.gac_counters_scraper import GacCountersScraper
 from services.unit_names import get_name
@@ -399,7 +399,7 @@ class GACCounterCog(commands.Cog, name="GACCounter"):
             await _scraper.ensure_counters_available({leader_id: members_str}, fmt)
             existing = await get_counters_from_db(leader_id, fmt)
 
-        if not existing:
+        if not existing and not await get_player_feedback_teams(leader_id, fmt):
             await interaction.followup.send(
                 f"❌ Aucun counter trouvé pour **{get_name(leader_id)}** en {fmt}. "
                 "swgoh.gg ne répertorie peut-être pas encore ce leader."

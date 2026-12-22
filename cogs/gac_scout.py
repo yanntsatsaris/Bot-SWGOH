@@ -41,6 +41,9 @@ class SectorOutcomeSelectView(discord.ui.View):
 
         # 2. Marquer le statut et enregistrer les unités utilisées
         await set_sector_status(str(interaction.user.id), self.zone, self.slot_index, "CLEARED")
+        if slot_info and all_atk:
+            from services.gac_attack_planner import record_attack_feedback
+            await record_attack_feedback(slot_info.get("enemy_team"), all_atk, self.parent_view.fmt, True, str(interaction.user.id))
         if all_atk:
             await add_used_units(str(interaction.user.id), all_atk, used_type="attack", zone=self.zone, slot_index=self.slot_index)
             
@@ -68,6 +71,9 @@ class SectorOutcomeSelectView(discord.ui.View):
 
         # 2. Marquer le statut et enregistrer les unités brûlées
         await set_sector_status(str(interaction.user.id), self.zone, self.slot_index, "FAILED")
+        if slot_info and all_atk:
+            from services.gac_attack_planner import record_attack_feedback
+            await record_attack_feedback(slot_info.get("enemy_team"), all_atk, self.parent_view.fmt, False, str(interaction.user.id))
         if all_atk:
             await add_used_units(str(interaction.user.id), all_atk, used_type="attack", zone=self.zone, slot_index=self.slot_index)
             
@@ -827,6 +833,13 @@ class GACScoutCog(commands.Cog, name="GACScout"):
         await set_sector_status(discord_id, zone.value, slot, resultat.value)
         if all_atk:
             await add_used_units(discord_id, all_atk, used_type="attack", zone=zone.value, slot_index=slot)
+
+            enemy_team = next(
+                (t for i, t in enumerate(enemy_zones.get(zone.value, []), 1) if t.get("slot_index", i) == slot),
+                None,
+            )
+            from services.gac_attack_planner import record_attack_feedback
+            await record_attack_feedback(enemy_team, all_atk, fmt, resultat.value == "CLEARED", discord_id)
 
         # 5. Régénérer le plan complet rééquilibré
         new_plan = await generate_attack_plan(discord_id, my_roster_index, enemy_zones, fmt, league, enemy_roster_index)

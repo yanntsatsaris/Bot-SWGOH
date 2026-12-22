@@ -11,6 +11,7 @@ Usage (depuis la racine du projet, sur le serveur) :
 """
 import ast
 import asyncio
+import subprocess
 import sys
 from pathlib import Path
 
@@ -28,7 +29,7 @@ EXCLUDED = {
     "scripts/check_sql_pg.py",
     "database/models.py",
 }
-EXCLUDED_DIRS = {"_archive", "venv", ".venv", ".git", ".claude", "graphify-out"}
+EXCLUDED_DIRS = {"_archive"}
 SQL_VERBS = ("SELECT", "INSERT", "UPDATE", "DELETE", "WITH")
 
 
@@ -63,9 +64,11 @@ def _queries_in(path: Path):
 
 def _collect():
     static, dynamic = [], []
-    for path in sorted(ROOT.rglob("*.py")):
-        rel = path.relative_to(ROOT).as_posix()
-        if rel in EXCLUDED or EXCLUDED_DIRS & set(path.relative_to(ROOT).parts):
+    # Uniquement les fichiers suivis par git : ignore les environnements virtuels et leurs sauvegardes
+    tracked = subprocess.check_output(["git", "ls-files", "*.py"], cwd=ROOT, text=True).splitlines()
+    for rel in sorted(tracked):
+        path = ROOT / rel
+        if rel in EXCLUDED or EXCLUDED_DIRS & set(Path(rel).parts) or not path.exists():
             continue
         s, d = _queries_in(path)
         static += [(rel, line, sql) for line, sql in s]

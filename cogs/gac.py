@@ -189,6 +189,7 @@ async def slot_autocomplete(interaction: discord.Interaction, current: str) -> l
             zone = z_candidate
             break
 
+    is_enemy_edit = False
     # Normalisation robuste du côté (Ma Défense vs Défense Adverse)
     cmd_name = str(getattr(interaction.command, "name", "") or "").lower()
     cote_raw = str(getattr(interaction.namespace, "cote", "") or "").lower()
@@ -197,7 +198,9 @@ async def slot_autocomplete(interaction: discord.Interaction, current: str) -> l
         # Snapshot des zones ennemies scoutées, rafraîchi à chaque exécution de /gac-record-battle
         used_type_target = "enemy_defense"
     elif "enemy" in cote_raw or "adverse" in cote_raw:
-        used_type_target = "enemy_defense_manual"
+        # Snapshot du scout + overrides manuels (fusionnés plus bas)
+        used_type_target = "enemy_defense"
+        is_enemy_edit = True
     else:
         used_type_target = "defense"
 
@@ -226,10 +229,16 @@ async def slot_autocomplete(interaction: discord.Interaction, current: str) -> l
             return set()
 
     # Les 3 requêtes sont indépendantes : on les lance en parallèle pour rester sous les 3s de Discord
-    session_result, user_zones_result, cleared_slots = await asyncio.gather(
+    async def _fetch_manual_zones():
+        if not is_enemy_edit:
+            return {}
+        return await load_user_defense_zones(discord_id, "enemy_defense_manual")
+
+    session_result, user_zones_result, cleared_slots, manual_zones = await asyncio.gather(
         _cached_fetch(f"session:{discord_id}", lambda: load_active_gac_session(discord_id)),
         _cached_fetch(f"zones:{discord_id}:{used_type_target}", lambda: load_user_defense_zones(discord_id, used_type_target)),
         _fetch_cleared_slots(),
+        _fetch_manual_zones(),
         return_exceptions=True,
     )
 
@@ -259,6 +268,14 @@ async def slot_autocomplete(interaction: discord.Interaction, current: str) -> l
             ldr = t.get("leader_id")
             if ldr and ldr not in ["USED", "None", "EMPTY", "Vide"]:
                 slots_dict[s_idx] = ldr
+
+        # Les slots modifiés manuellement ont priorité sur le snapshot du scout
+        if is_enemy_edit and isinstance(manual_zones, dict):
+            for idx, t in enumerate(manual_zones.get(zone, []), 1):
+                s_idx = t.get("slot_index") or idx
+                ldr = t.get("leader_id")
+                if ldr and ldr not in ["USED", "None", "EMPTY", "Vide"]:
+                    slots_dict[s_idx] = ldr
 
     if isinstance(cleared_slots, Exception):
         cleared_slots = set()

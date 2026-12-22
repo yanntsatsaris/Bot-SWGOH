@@ -546,9 +546,12 @@ class GACScoutCog(commands.Cog, name="GACScout"):
                     from database.db import save_user_defense_zones, save_active_gac_session
                     if "my_zones" in scout_data:
                         await save_user_defense_zones(str(inter.user.id), scout_data["my_zones"], "defense")
-                    # NOTE: On ne sauvegarde PAS les zones ennemies automatiquement (enemy_defense)
-                    # car cela écraserait l'historique lors du prochain scout.
+                    # Snapshot des zones ennemies prédites : sert uniquement à l'autocomplétion des slots
+                    # (/gac-edit-slot, /gac-record-battle). get_scout_data ne relit jamais ce snapshot,
+                    # donc l'historique frais n'est pas écrasé.
                     # Les modifications manuelles (/gac-edit-slot) sont stockées dans enemy_defense_manual.
+                    if scout_data.get("zones"):
+                        await save_user_defense_zones(str(inter.user.id), scout_data["zones"], "enemy_defense")
 
 
                     await save_active_gac_session(
@@ -764,24 +767,33 @@ class GACScoutCog(commands.Cog, name="GACScout"):
         zeta_dict = await get_zeta_dict()
         ship_base_ids = await get_ship_base_ids()
         
+        # Même logique que /gac-scout : snapshot verrouillé (Lock GAC) en priorité, Comlink en secours
+        from database.db import get_locked_roster
+        from services.scouting import get_gac_valid_omicron_units
+        gac_omicron_units = await get_gac_valid_omicron_units()
+
         if ally_code:
-            try:
-                p_profile = await get_player(ally_code)
-            except Exception as e:
-                log.warning(f"[gac-record-battle] Impossible de récupérer le profil Comlink pour {ally_code}: {e}")
-                p_profile = None
+            p_profile = await get_locked_roster(ally_code)
+            if not p_profile:
+                try:
+                    p_profile = await get_player(ally_code)
+                except Exception as e:
+                    log.warning(f"[gac-record-battle] Impossible de récupérer le profil Comlink pour {ally_code}: {e}")
+                    p_profile = None
             if p_profile:
-                my_roster_index = _build_roster_index(p_profile.get("rosterUnit", []), omicron_dict, zeta_dict, ship_base_ids)
+                my_roster_index = _build_roster_index(p_profile.get("rosterUnit", []), omicron_dict, zeta_dict, ship_base_ids, gac_omicron_units)
                 my_name = p_profile.get("name", my_name)
-                
+
         if not enemy_roster_index and enemy_code:
-            try:
-                e_profile = await get_player(enemy_code)
-            except Exception as e:
-                log.warning(f"[gac-record-battle] Impossible de récupérer le profil Comlink pour {enemy_code}: {e}")
-                e_profile = None
+            e_profile = await get_locked_roster(enemy_code)
+            if not e_profile:
+                try:
+                    e_profile = await get_player(enemy_code)
+                except Exception as e:
+                    log.warning(f"[gac-record-battle] Impossible de récupérer le profil Comlink pour {enemy_code}: {e}")
+                    e_profile = None
             if e_profile:
-                enemy_roster_index = _build_roster_index(e_profile.get("rosterUnit", []), omicron_dict, zeta_dict, ship_base_ids)
+                enemy_roster_index = _build_roster_index(e_profile.get("rosterUnit", []), omicron_dict, zeta_dict, ship_base_ids, gac_omicron_units)
                 enemy_name = e_profile.get("name", enemy_name)
 
         # Reconstruire les zones ennemies depuis l'historique (fresh) + overrides manuels

@@ -97,7 +97,9 @@ async def get_localization() -> str:
         except Exception as e:
             log.warning("Requête localization avec unzip refusée (%s), nouvel essai sans unzip.", str(e)[:120])
             data = await _post_raw("localization", {"id": loc_id})
-        bundle = data.get("localizationBundle", "")
+        # Avec unzip au niveau supérieur, la réponse est directement {nom_fichier: texte} (Loc_FRE_FR.txt...).
+        # Sans unzip, elle contient la clé localizationBundle (base64 zippé).
+        bundle = data.get("localizationBundle") or (data if any(str(k).startswith("Loc_") for k in data) else "")
         if isinstance(bundle, dict):
             # Bundle déjà dézippé : un fichier par langue. On privilégie le français.
             fr_key = next((k for k in bundle if "FRE_FR" in k), None)

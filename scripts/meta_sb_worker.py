@@ -1,6 +1,7 @@
 import sys
 import os
 import platform
+import re
 import time
 
 sys.stdout.reconfigure(line_buffering=True)
@@ -77,11 +78,12 @@ def scrape(target_url, output_file, format_type, mode):
             for _ in range(20):
                 html = sb.get_page_source()
                 soup = BeautifulSoup(html, 'html.parser')
-                season_links = [a for a in soup.find_all('a') if "season_id=" in (a.get('href') or "")]
+                # La saison en cours pointe vers /gac/squads/ sans season_id
+                season_links = [a for a in soup.find_all('a') if (a.get('href') or "").startswith("/gac/squads/")]
                 for a in season_links:
                     label = " ".join(a.get_text(" ").split())
                     href = a.get('href')
-                    if label.endswith(f"- {format_type}") and href not in season_hrefs:
+                    if re.fullmatch(rf"\d+ - {format_type}", label) and href not in season_hrefs:
                         season_hrefs.append(href)
                 if season_hrefs:
                     break

@@ -12,6 +12,7 @@ Mots-clés par défaut : t05D, TB3_MIXED, TB_EVENT_TB3
 """
 import asyncio
 import json
+import logging
 import sys
 
 from services.comlink import _post_raw, get_localization
@@ -51,11 +52,15 @@ async def main() -> None:
                     print(f"  [{table}] {blob[:600]}")
 
     print("\n--- Localisation FR ---")
+    # Affiche les avertissements de get_localization() (clés candidates, fichiers du bundle...)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s : %(message)s")
     try:
         loc = await get_localization()
     except Exception as e:
         print(f"Localisation indisponible : {str(e)[:150]}")
         return
+    print(f"Taille du texte de localisation : {len(loc)} caractères, {len(loc.splitlines())} lignes")
+    print(f"Début : {loc[:200]!r}")
     shown = 0
     for line in loc.splitlines():
         low = line.lower()

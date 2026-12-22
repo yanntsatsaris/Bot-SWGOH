@@ -67,8 +67,11 @@ def _decode_bundle(bundle: str) -> str:
         decoded = base64.b64decode(bundle)
         try:
             with zipfile.ZipFile(io.BytesIO(decoded)) as z:
-                for name in z.namelist():
-                    return z.read(name).decode("utf-8")
+                names = z.namelist()
+                # L'archive contient un fichier par langue : on privilégie le français
+                chosen = next((n for n in names if "FRE_FR" in n), names[0] if names else None)
+                if chosen:
+                    return z.read(chosen).decode("utf-8")
         except zipfile.BadZipFile:
             return decoded.decode("utf-8")
     except Exception as e:
@@ -87,7 +90,13 @@ async def get_localization() -> str:
 
     try:
         log.info("Tentative de récupération du bundle de localisation : %s", loc_id)
-        data = await _post_raw("localization", {"id": loc_id, "unzip": True})
+        # Comlink récent : "unzip" n'est plus accepté dans le payload mais au niveau supérieur.
+        # En cas de refus, on retente sans unzip (bundle zippé en base64, décodé par _decode_bundle).
+        try:
+            data = await _post_raw("localization", {"id": loc_id}, top_level_params={"unzip": True})
+        except Exception as e:
+            log.warning("Requête localization avec unzip refusée (%s), nouvel essai sans unzip.", str(e)[:120])
+            data = await _post_raw("localization", {"id": loc_id})
         bundle = data.get("localizationBundle", "")
         if isinstance(bundle, dict):
             # Bundle déjà dézippé : un fichier par langue. On privilégie le français.

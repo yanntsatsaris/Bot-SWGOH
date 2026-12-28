@@ -43,6 +43,7 @@ INITIAL_EXTENSIONS = [
     "cogs.gac_global_meta",
     "cogs.gac_fleet",     # /gac-fleet
     "cogs.forum_manager", # Forum Discord — fil personnel par joueur
+    "cogs.tb_report",     # /bt-bilan — bilan de Bataille de Territoire
 ]
 
 

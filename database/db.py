@@ -1848,3 +1848,35 @@ async def get_player_for_interaction(interaction: Any) -> dict | None:
             return dict(row)
 
     return None
+
+
+async def save_tb_results(guild_id: str, results: list[dict]) -> None:
+    """
+    Enregistre des bilans de Bataille de Territoire.
+    Le premier enregistrement est conservé : ses membres sont les plus proches de la fin de la BT.
+    """
+    async with get_db() as db:
+        for r in results:
+            await db.execute(
+                """
+                INSERT OR IGNORE INTO tb_results
+                    (instance_id, guild_id, definition_id, start_time, end_time, total_stars, payload)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (r["instance_id"], guild_id, r["definition_id"], r["start_time"], r["end_time"],
+                 r["total_stars"], json.dumps(r["payload"])),
+            )
+        await db.commit()
+
+
+async def get_tb_results(guild_id: str) -> list[dict]:
+    """Bilans de BT enregistrés pour la guilde, du plus récent au plus ancien."""
+    async with get_db() as db:
+        cursor = await db.execute(
+            "SELECT instance_id, definition_id, start_time, end_time, total_stars, payload "
+            "FROM tb_results WHERE guild_id = ? ORDER BY end_time DESC",
+            (guild_id,),
+        )
+        rows = await cursor.fetchall()
+    return [{**{k: row[k] for k in ("instance_id", "definition_id", "start_time", "end_time", "total_stars")},
+             "payload": json.loads(row["payload"])} for row in rows]

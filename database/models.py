@@ -352,6 +352,18 @@ CREATE_TABLES_SQL: list[str] = [
     """
     CREATE INDEX IF NOT EXISTS idx_brackets_owner ON gac_brackets(owner_code, season_id)
     """,
+    """
+    CREATE TABLE IF NOT EXISTS tb_results (
+        instance_id   TEXT    PRIMARY KEY,
+        guild_id      TEXT    NOT NULL,
+        definition_id TEXT    NOT NULL,
+        start_time    BIGINT  NOT NULL,
+        end_time      BIGINT  NOT NULL,
+        total_stars   INTEGER DEFAULT 0,
+        payload       TEXT    NOT NULL,
+        created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+    """,
 ]
 CREATE_TABLES_PG_SQL: list[str] = [
     """
@@ -700,5 +712,17 @@ CREATE_TABLES_PG_SQL: list[str] = [
     """,
     """
     CREATE INDEX IF NOT EXISTS idx_brackets_owner_pg ON gac_brackets(owner_code, season_id)
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS tb_results (
+        instance_id   TEXT    PRIMARY KEY,
+        guild_id      TEXT    NOT NULL,
+        definition_id TEXT    NOT NULL,
+        start_time    BIGINT  NOT NULL,
+        end_time      BIGINT  NOT NULL,
+        total_stars   INTEGER DEFAULT 0,
+        payload       TEXT    NOT NULL,
+        created_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    )
     """,
 ]

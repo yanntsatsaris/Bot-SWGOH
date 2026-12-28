@@ -46,6 +46,13 @@ def _join_names(names: list[str]) -> str:
     return text
 
 
+def _percent(ratio: float) -> str:
+    """Distingue un déploiement nul d'un déploiement infime."""
+    if 0 < ratio < 0.01:
+        return "<1 %"
+    return f"{int(ratio * 100)} %"
+
+
 def _number(value: int) -> str:
     return f"{value:,}".replace(",", " ")
 
@@ -83,7 +90,7 @@ def _build_embed(tb: dict, report: dict, previous: dict | None) -> discord.Embed
     )
 
     for phase in report["phases"]:
-        low = [f"{name} ({pct} %)" for name, pct in phase["low_deploy"]]
+        low = [f"{name} ({_percent(ratio)})" for name, ratio in phase["low_deploy"]]
         embed.add_field(
             name=f"Phase {phase['phase']} : {_number(phase['points'])} points",
             value=(

@@ -92,10 +92,10 @@ def build_report(tb: dict) -> dict:
     def absents(stat: str) -> list[str]:
         return sorted((m["name"] for m in members if not score(stat, m["id"])), key=str.lower)
 
-    def low_deploy(stat: str) -> list[tuple[str, int]]:
-        """(nom, % de la puissance déployée), du plus faible au plus fort."""
+    def low_deploy(stat: str) -> list[tuple[str, float]]:
+        """(nom, part de la puissance déployée), du plus faible au plus fort."""
         low = [
-            (m["name"], int(score(stat, m["id"]) * 100 / m["gp"]))
+            (m["name"], score(stat, m["id"]) / m["gp"])
             for m in members
             if m["gp"] and score(stat, m["id"]) < m["gp"] * LOW_DEPLOY_RATIO
         ]
@@ -157,6 +157,8 @@ def zones_csv(tb: dict) -> bytes:
     """Une ligne par joueur, statistique et zone."""
     labels = dict(STATS)
     names = {pid: name for pid, name, _ in _players(tb)}
+    # La "phase" d'un nom de zone est le palier de la planète, pas le jour de la TB :
+    # une planète reste ouverte sur plusieurs phases et cumule leurs points.
     rows = []
     for stat_id, scores in tb["payload"]["stats"].items():
         match = _ZONE_RE.match(stat_id)
@@ -168,4 +170,4 @@ def zones_csv(tb: dict) -> bytes:
         for pid, value in scores.items():
             rows.append([phase, zone, labels.get(kind, kind), names.get(pid, pid), value])
     rows.sort(key=lambda r: (r[0], str(r[1]), r[2], -r[4]))
-    return _csv_bytes([["Phase", "Zone", "Statistique", "Joueur", "Valeur"]] + rows)
+    return _csv_bytes([["Palier", "Zone", "Statistique", "Joueur", "Valeur"]] + rows)

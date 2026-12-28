@@ -13,12 +13,14 @@ from discord.ext import commands
 from config import ADMIN_ROLE_ID
 from database.db import get_player_for_interaction, get_tb_results, save_tb_results
 from services.comlink import get_player
-from services.tb_report import build_report, fetch_guild, normalize_results, players_csv, zones_csv
+from services.tb_report import (
+    LOW_DEPLOY_RATIO, build_report, fetch_guild, normalize_results, players_csv, zones_csv,
+)
 
 log = logging.getLogger("tb_report")
 
 # Limite par liste de noms, pour rester sous la limite Discord des 6000 caractères par embed
-_MAX_LIST_CHARS = 350
+_MAX_LIST_CHARS = 300
 
 
 def _is_officer(user) -> bool:
@@ -74,11 +76,18 @@ def _build_embed(tb: dict, report: dict, previous: dict | None) -> discord.Embed
     )
     embed.add_field(name="Top 10 (points)", value=top or "aucune donnée", inline=False)
 
+    embed.add_field(
+        name=f"Aucun combat sur toute la BT ({len(report['never_fought'])})",
+        value=_join_names(report["never_fought"]),
+        inline=False,
+    )
+
     for phase in report["phases"]:
+        low = [f"{name} ({pct} %)" for name, pct in phase["low_deploy"]]
         embed.add_field(
             name=f"Phase {phase['phase']} : {_number(phase['points'])} points",
             value=(
-                f"**Sans déploiement ({len(phase['no_deploy'])})** : {_join_names(phase['no_deploy'])}\n"
+                f"**Déploiement sous {LOW_DEPLOY_RATIO:.0%} ({len(low)})** : {_join_names(low)}\n"
                 f"**Sans combat ({len(phase['no_combat'])})** : {_join_names(phase['no_combat'])}"
             ),
             inline=False,

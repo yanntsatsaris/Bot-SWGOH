@@ -14,7 +14,7 @@ from config import ADMIN_ROLE_ID
 from database.db import get_player_for_interaction, get_tb_results, save_tb_results
 from services.comlink import get_player
 from services.tb_report import (
-    LOW_DEPLOY_RATIO, build_report, fetch_guild, normalize_results, players_csv, zones_csv,
+    LOW_DEPLOY_RATIO, build_report, fetch_guild, normalize_results, players_csv, points_csv, zones_csv,
 )
 
 log = logging.getLogger("tb_report")
@@ -65,7 +65,9 @@ def _build_embed(tb: dict, report: dict, previous: dict | None) -> discord.Embed
     description = (
         f"Du {_date(tb['start_time'])} au {_date(tb['end_time'])}\n"
         f"⭐ **{tb['total_stars']} étoiles**\n"
-        f"Points : **{_number(report['total_points'])}** · Déploiement : **{_number(report['total_deploy'])}**"
+        f"Points des joueurs (hors pelotons) : **{_number(report['total_points'])}**\n"
+        f"Déploiement : **{_number(report['total_deploy'])}** · "
+        f"Combats : **{_number(report['total_points'] - report['total_deploy'])}**"
     )
     if previous:
         old = build_report(previous)
@@ -94,6 +96,8 @@ def _build_embed(tb: dict, report: dict, previous: dict | None) -> discord.Embed
         embed.add_field(
             name=f"Phase {phase['phase']} : {_number(phase['points'])} points",
             value=(
+                f"Déploiement : {_number(phase['deploy'])} · "
+                f"**Combats : {_number(phase['points'] - phase['deploy'])}**\n"
                 f"**Déploiement sous {LOW_DEPLOY_RATIO:.0%} ({len(low)})** : {_join_names(low)}\n"
                 f"**Sans combat ({len(phase['no_combat'])})** : {_join_names(phase['no_combat'])}"
             ),
@@ -153,11 +157,14 @@ class TBReportCog(commands.Cog):
                 (h for h in history[numero:] if h["definition_id"] == tb["definition_id"]), None
             )
             report = build_report(tb)
-            players_data, zones_data = await asyncio.to_thread(lambda: (players_csv(tb), zones_csv(tb)))
+            points_data, players_data, zones_data = await asyncio.to_thread(
+                lambda: (points_csv(tb), players_csv(tb), zones_csv(tb))
+            )
             day = datetime.datetime.fromtimestamp(tb["end_time"]).strftime("%Y-%m-%d")
             await interaction.followup.send(
                 embed=_build_embed(tb, report, previous),
                 files=[
+                    discord.File(io.BytesIO(points_data), filename=f"bt_{day}_points.csv"),
                     discord.File(io.BytesIO(players_data), filename=f"bt_{day}_joueurs.csv"),
                     discord.File(io.BytesIO(zones_data), filename=f"bt_{day}_zones.csv"),
                 ],

@@ -115,6 +115,7 @@ def build_report(tb: dict) -> dict:
             {
                 "phase": n,
                 "points": sum(stats.get(f"summary_round_{n}", {}).values()),
+                "deploy": sum(stats.get(f"power_round_{n}", {}).values()),
                 "low_deploy": low_deploy(f"power_round_{n}"),
                 "no_combat": absents(f"strike_attempt_round_{n}"),
             }
@@ -151,6 +152,32 @@ def players_csv(tb: dict) -> bytes:
     for pid, name, gp in _players(tb):
         rows.append([name, gp] + [stats.get(stat, {}).get(pid, 0) for stat, _ in columns])
     return _csv_bytes(rows)
+
+
+def points_csv(tb: dict) -> bytes:
+    """
+    Déploiement et combats par joueur et par phase, avec une ligne TOTAL.
+    Les points de combat sont les points du joueur moins son déploiement.
+    Les points de pelotons ne figurent pas dans les données du jeu.
+    """
+    stats = tb["payload"]["stats"]
+    phases = sorted(int(m.group(1)) for m in map(_ROUND_RE.match, stats) if m)
+    header = ["Joueur"]
+    for n in phases:
+        header += [f"P{n} Deploiement", f"P{n} Combat"]
+    header += ["Total Deploiement", "Total Combat"]
+
+    rows = []
+    for pid, name, _ in _players(tb):
+        values = []
+        for n in phases:
+            deploy = stats.get(f"power_round_{n}", {}).get(pid, 0)
+            values += [deploy, stats.get(f"summary_round_{n}", {}).get(pid, 0) - deploy]
+        values += [sum(values[0::2]), sum(values[1::2])]
+        rows.append([name] + values)
+
+    totals = ["TOTAL"] + [sum(column) for column in list(zip(*rows))[1:]]
+    return _csv_bytes([header] + rows + [totals])
 
 
 def zones_csv(tb: dict) -> bytes:
